@@ -1,6 +1,6 @@
 # Suivi technique IMACAB
 
-Application web de suivi quotidien pour les agents techniques : pannes (avec leur bon de travail), arrêts préventifs, défauts NC, réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
+Application web de suivi quotidien pour les agents techniques : pannes (avec leur bon de travail), arrêts préventifs, défauts NC (mineurs ou majeurs, comptés à part), réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
 
 - Chaque agent se connecte avec **son identifiant et son mot de passe** et voit **seulement ses machines**.
 - L'**administrateur** voit toutes les machines, gère la base machines (Zone, Agent, Machine), les comptes, le planning préventif et les paramètres des rapports.
@@ -102,7 +102,7 @@ Données Firestore :
 - `config/setup` : propriétaire de l'installation ; `config/settings` : paramètres de la zone ; `config/base` : base machines.
 - `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), actif, machines.
 - `machines/<machine>/months/<AAAA-MM>` : `{ r: { <id>: saisie } }`.
-- `photos/<id>` : photo d'un bon (image JPEG en texte), avec la machine.
+- `photos/<id>` : photo d'une panne, d'un défaut NC, d'une réclamation ou d'un écart (image JPEG en texte), avec la machine.
 - `prefs/<uid>` : réglages personnels de l'agent, qu'il est seul à écrire : `intervenants` (sa liste d'intervenants maintenance) et `plan` (son planning des arrêts préventifs, pour ses machines). Sans liste ou sans planning, ceux de la zone (« par défaut », réglés par l'administrateur) sont utilisés.
 
 Les identifiants sont transformés en adresse `identifiant@suivi-imacab.example.com` pour Firebase (domaine réservé, aucun e-mail n'est envoyé).

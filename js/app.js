@@ -87,7 +87,7 @@ const iso = () => new Date().toISOString();
 /* inside the Android application (APK), the page gets a small bridge to save files on the phone */
 const APK = window.SuiviAndroid && typeof window.SuiviAndroid.version === 'function' ? window.SuiviAndroid : null;
 
-/* ---------- photos (bons de travail) ---------- */
+/* ---------- photos (pannes, défauts NC, réclamations, écarts) ---------- */
 let pend = null; /* pend: photo chosen in the form, not saved yet */
 const urlCache = new Map();
 const idbOpen = () => new Promise((ok, ko) => {
@@ -136,7 +136,7 @@ async function photoSrc(v) {
   return u;
 }
 const dropPend = () => { if (pend) URL.revokeObjectURL(pend.url); pend = null; };
-const photoNote = () => LOCAL() ? "La photo reste dans ce navigateur, sur cet appareil (elle n'est pas dans la sauvegarde .json)." : 'La photo est enregistrée avec le bon : elle se voit sur le PC et le téléphone.';
+const photoNote = () => LOCAL() ? "La photo reste dans ce navigateur, sur cet appareil (elle n'est pas dans la sauvegarde .json)." : 'La photo est enregistrée avec la saisie : elle se voit sur le PC et le téléphone.';
 async function showFormPhoto() {
   const img = $('#f_photo_img'); if (!img) return;
   const v = $('#f_photo').value, u = pend ? pend.url : await photoSrc(v);
@@ -148,7 +148,7 @@ async function showFormPhoto() {
 async function viewPhoto(v, src) {
   const u = src || await photoSrc(v);
   if (!u) { toast('Photo introuvable sur cet appareil', true); return; }
-  $('#dlgPimg').src = u; $('#dlgPimg').alt = 'Photo du bon de travail';
+  $('#dlgPimg').src = u; $('#dlgPimg').alt = 'Photo';
   $('#dlgP').showModal();
 }
 $('#dlgPno').addEventListener('click', () => $('#dlgP').close());
@@ -399,7 +399,7 @@ function fieldHTML0(f, v) {
     const o = v && !f.o.includes(v) ? [...f.o, v] : f.o;
     return `<div>${lab}<select id="${id}"${req}><option value=""></option>${o.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`;
   }
-  if (f.t === 'photo') return `<div class="full"><span class="lbl">${esc(f.l)}</span><input type="hidden" id="${id}" value="${esc(v)}"><div class="phw"><img id="${id}_img" alt="Photo du bon" hidden><label class="file" id="${id}_lb">Prendre ou choisir une photo<input type="file" id="${id}_in" accept="image/*"></label><button type="button" id="${id}_rm" hidden>Retirer la photo</button></div><p class="mut small" id="${id}_msg">${esc(photoNote())}</p></div>`;
+  if (f.t === 'photo') return `<div class="full"><span class="lbl">${esc(f.l)}</span><input type="hidden" id="${id}" value="${esc(v)}"><div class="phw"><img id="${id}_img" alt="Photo" hidden><label class="file" id="${id}_lb">Prendre ou choisir une photo<input type="file" id="${id}_in" accept="image/*"></label><button type="button" id="${id}_rm" hidden>Retirer la photo</button></div><p class="mut small" id="${id}_msg">${esc(photoNote())}</p></div>`;
   if (f.t === 'area') return `<div class="full">${lab}<textarea id="${id}" rows="3"${req} placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
   const type = { num: 'number', time: 'time', date: 'date', text: 'text' }[f.t];
   const extra = f.t === 'num' ? ' inputmode="decimal" min="0" step="any"' : f.k === 'date' ? ` min="${Y0}-01-01" max="${today()}"` : '';
@@ -486,7 +486,7 @@ $('#fields').addEventListener('change', async e => {
   try {
     const b = LOCAL() ? await shrink(file) : await shrink(file, 1280, 0.7);
     dropPend(); pend = { blob: b, url: URL.createObjectURL(b) };
-    msg.textContent = 'Photo prête (' + Math.max(1, Math.round(b.size / 1024)) + ' Ko) : elle sera enregistrée avec le bon.';
+    msg.textContent = 'Photo prête (' + Math.max(1, Math.round(b.size / 1024)) + ' Ko) : elle sera enregistrée avec la saisie.';
     showFormPhoto();
   } catch (err) { msg.textContent = 'Photo non ajoutée : ' + errMsg(err); }
 });
@@ -551,7 +551,7 @@ $('#dayPrev').addEventListener('click', e => {
 });
 
 /* ---------- row actions: modifier, solder / clôturer, réémettre, photo ---------- */
-const thumb = r => r.photo ? `<button type="button" class="thumb" data-ph="${esc(r.photo)}" aria-label="Voir la photo du bon ${esc(r.bt || '')}"><img alt="" data-ph="${esc(r.photo)}"></button>` : '';
+const thumb = r => r.photo ? `<button type="button" class="thumb" data-ph="${esc(r.photo)}" aria-label="Voir la photo${r.bt ? ' du bon ' + esc(r.bt) : ''}"><img alt="" data-ph="${esc(r.photo)}"></button>` : '';
 const rowBtns = (r, noThumb) => [noThumb ? '' : thumb(r),
   isOpen(r) ? `<button type="button" class="pri" data-cl="${esc(r.id)}">${closeLbl(r)}</button>` : '',
   isOpen(r) && r.type === 'bon' ? `<button type="button" data-re="${esc(r.id)}">Réémettre</button>` : '',
@@ -674,12 +674,12 @@ function renderBoard() {
   const top = [...st.rows].sort((x, y) => y.arret - x.arret)[0];
   $('#tb_find').textContent = st.P.length ? fmtH(st.arret) + " d'arrêt sur " + st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ["Temps d'arrêt", fmtH(st.arret), 1], ['MTTR', st.mttr ? fmtN(st.mttr) + ' min' : '–'], ['Défauts NC', fmtN(st.N.length), 0, fmtN(st.qnc) + ' m NC'],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ["Temps d'arrêt", fmtH(st.arret), 1], ['MTTR', st.mttr ? fmtN(st.mttr) + ' min' : '–'], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
   const mx = Math.max(1, ...st.rows.map(r => r.arret));
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td><div class="bar"><i style="width:${Math.round(100 * r.arret / mx)}%"></i><span>${r.arret ? fmtH(r.arret) : '0'}</span></div></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.mttr ? fmtN(r.mttr) + ' min' : '–'}</td><td class="n">${r.nc}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td><div class="bar"><i style="width:${Math.round(100 * r.arret / mx)}%"></i><span>${r.arret ? fmtH(r.arret) : '0'}</span></div></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.mttr ? fmtN(r.mttr) + ' min' : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
