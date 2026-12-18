@@ -304,6 +304,13 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <div class="acts"><button type="button" class="pri" id="me_interv_save">Enregistrer ma liste</button></div>
         <p class="msg" id="me_interv_msg" role="status"></p>
       </div>
+      <div class="panel stackv" id="pa_myplan" hidden>
+        <h2>Mon planning des arrêts préventifs</h2>
+        <p class="mut small">Chaque jour de la semaine, ajoute tes machines qui s'arrêtent pour le préventif. « Une seule, au choix » : une seule de ces machines s'arrête ce jour-là (ex. lundi MONOSIL ou MONOSIL2, mardi l'autre). Chaque agent fait le planning de ses machines.</p>
+        <div class="scroll"><table id="me_plan"><thead><tr><th>Jour</th><th>Machines arrêtées</th><th>Règle</th></tr></thead><tbody></tbody></table></div>
+        <div class="acts"><button type="button" class="pri" id="me_plan_save">Enregistrer mon planning</button><button type="button" id="me_plan_reset" hidden>Revenir au planning de la zone</button></div>
+        <p class="msg" id="me_plan_msg" role="status"></p>
+      </div>
       <div class="panel stackv" id="pa_zone">
         <h2>Paramètres de la zone</h2>
         <div id="pa_agent"><label for="p_agent">Nom de l'agent technique (couverture du rapport)</label><input id="p_agent" autocomplete="name"></div>
@@ -316,8 +323,8 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <div><span class="lbl">Machines avec check-lists silane</span><div class="chips" id="p_sil" role="group" aria-label="Machines avec check-lists silane"></div></div>
         <div><label for="p_interv" id="p_interv_l">Intervenants maintenance, un par ligne</label><textarea id="p_interv" rows="6" placeholder="ex : Ahmed – électricien&#10;Youssef – mécanicien&#10;Sous-traitant X"></textarea>
           <p class="mut small">Ils apparaissent en boutons dans les pannes et les arrêts préventifs. Tu peux en cocher plusieurs.</p></div>
-        <div><h3>Planning des arrêts préventifs</h3>
-          <p class="mut small">Coche les machines arrêtées chaque jour. « Une seule, au choix » : une seule de ces machines s'arrête ce jour-là (ex. lundi MONOSIL ou MONOSIL2, mardi l'autre).</p>
+        <div><h3>Planning des arrêts préventifs par défaut</h3>
+          <p class="mut small">Pour les machines dont l'agent n'a pas encore fait son planning (chaque agent le fait dans « Mon planning des arrêts préventifs »). Coche les machines arrêtées chaque jour. « Une seule, au choix » : une seule de ces machines s'arrête ce jour-là (ex. lundi MONOSIL ou MONOSIL2, mardi l'autre).</p>
           <div class="scroll"><table id="p_plan"><thead><tr><th>Jour</th><th>Machines arrêtées</th><th>Règle</th></tr></thead><tbody></tbody></table></div></div>
         <div class="acts"><button type="button" class="pri" id="p_save">Enregistrer les paramètres</button></div>
       </div>

@@ -18,8 +18,12 @@ const DEF_ENT = 'IMACAB · Direction Production';
 
 const cleanLogo = v => v && typeof v.data === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.data) && v.data.length < 400000 && +v.w > 0 && +v.h > 0 ? { data: v.data, w: +v.w, h: +v.h } : null;
 let DEF_LG = null; /* built-in IMACAB logo (img/logo.png), read at start */
-/* personal list of maintenance people (prefs/<uid>); empty: the zone list of the administrator is used */
-let MYI = [], myiErr = '';
+/* personal settings of each account (prefs/<uid>): list of maintenance people and planning of the preventive stops.
+   An agent reads his own; the administrator reads all of them (to know each agent's planning). */
+let PREFS = new Map(), myiErr = '', planDirty = false;
+const myPrefs = () => (ME && PREFS.get(ME.uid)) || {};
+const myI = () => cleanList(myPrefs().intervenants);
+const prefRef = () => FB.doc(fb.db, 'prefs', ME.uid);
 const cleanNames = t => [...new Set(String(t || '').split('\n').map(x => x.replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
 let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null, silane: SILANE_MACHINES.slice() };
 const logoNow = () => S.logo || DEF_LG;
@@ -62,7 +66,16 @@ const machinesFor = (t, cur) => {
 };
 /* preventive plan limited to the machines shown */
 const typesNow = () => TORDER.filter(t => t !== 'silane' || S.machines.some(m => S.silane.includes(m)));
-const planFor = ms => normPlan(S.plan).map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
+/* preventive plan: each agent's own planning for his machines; the machines of an agent who has none follow the zone planning */
+function planSources() {
+  if (LOCAL() || !ME) return [{ plan: S.plan, has: () => true }];
+  const owners = ME.role === 'admin' ? USERS.filter(u => u.actif !== false) : [ME];
+  const own = owners.map(u => ({ p: PREFS.get(u.uid), ms: cleanList(u.machines) })).filter(o => o.p && Array.isArray(o.p.plan))
+    .map(o => ({ plan: o.p.plan, has: m => o.ms.includes(m) }));
+  return [...own, { plan: S.plan, has: m => !own.some(o => o.has(m)) }];
+}
+const planFor = ms => planSources().flatMap(s => normPlan(s.plan).map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m) && s.has(m)) })))
+  .map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length).sort((a, b) => a.d - b.d);
 const tag = t => `<span class="tag" style="--c:${T[t].color}">${esc(T[t].label)}</span>`;
 const stat = r => `<span class="st ${!isOpen(r) ? 'c' : r.statut === 'En cours' ? 'e' : 'o'}">${esc(etatOf(r) || (isOpen(r) ? 'Ouvert' : ''))}</span>`;
 const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'réémis ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
@@ -217,7 +230,7 @@ function showAuth(which, msg) {
   const f = { login: '#l_id', setup: '#s_nom' }[which]; if (f) setTimeout(() => $(f).focus(), 0);
 }
 async function endSession() {
-  stopListeners(); ME = null; USERS = []; BASE = []; MYI = []; myiErr = ''; $('#me_interv_msg').textContent = ''; recs.clear(); docIds.clear(); synced.clear(); urlCache.clear();
+  stopListeners(); ME = null; USERS = []; BASE = []; PREFS = new Map(); myiErr = ''; planDirty = false; $('#me_interv_msg').textContent = ''; $('#me_plan_msg').textContent = ''; recs.clear(); docIds.clear(); synced.clear(); urlCache.clear();
   setMode('auth');
   let setup = true;
   try { setup = (await FB.getDoc(FB.doc(fb.db, 'config/setup'))).exists(); } catch (e) { setup = true; }
@@ -243,7 +256,7 @@ function startSession(u) {
     if (ME.role === 'admin' && (!ui.scope || ui.scopeAuto)) { ui.scope = ME.machines.length ? 'me' : '*'; ui.scopeAuto = true; }
     document.body.classList.remove('noauth'); $('#v-auth').hidden = true; $('#user').hidden = false;
     $('#userT').innerHTML = '<b>' + esc(ME.nom) + '</b> · ' + (ME.role === 'admin' ? 'administrateur' : 'agent technique');
-    applyScope(); renderAll();
+    applyScope(); renderAll(); showMyPlan(); renderMe();
   }, e => showAuth('noprofile', 'Profil illisible : ' + errMsg(e)));
 }
 function subscribeShared() {
@@ -260,13 +273,13 @@ function subscribeShared() {
     if (!s.metadata.fromCache) synced.add('base');
     applyScope(); renderAll(); refreshZoneLists(); showStatus();
   }, fail('base machines')));
-  unsubs.push(watch(FB.doc(fb.db, 'prefs', ME.uid), false, s => {
-    MYI = s.exists() ? cleanList(s.data().intervenants) : []; myiErr = '';
-    showMyInterv(); if (!ui.edit) refreshForm();
-  }, e => { MYI = []; myiErr = /permission/.test(e.code || '') ? 'rules' : errMsg(e); showMyInterv(); }));
+  const gotPrefs = () => { myiErr = ''; showMyInterv(); showMyPlan(); if (ME) renderMe(); renderData(); if (!ui.edit) refreshForm(); };
+  const prefsFail = e => { PREFS = new Map(); myiErr = /permission/.test(e.code || '') ? 'rules' : errMsg(e); showMyInterv(); showMyPlan(); };
+  if (ME.role === 'admin') unsubs.push(watch(FB.collection(fb.db, 'prefs'), false, s => { PREFS = new Map(s.docs.map(d => [d.id, d.data()])); gotPrefs(); }, prefsFail));
+  else unsubs.push(watch(FB.doc(fb.db, 'prefs', ME.uid), false, s => { PREFS = new Map(s.exists() ? [[ME.uid, s.data()]] : []); gotPrefs(); }, prefsFail));
   if (ME.role === 'admin') unsubs.push(watch(FB.collection(fb.db, 'users'), false, s => {
     USERS = s.docs.map(d => Object.assign({ uid: d.id }, d.data())).sort((a, b) => String(a.nom).localeCompare(String(b.nom)));
-    renderUsers();
+    renderUsers(); renderData();
   }, fail('comptes')));
 }
 const cleanBase = v => (Array.isArray(v) ? v : []).filter(r => r && typeof r.m === 'string' && r.m).map(r => ({ z: String(r.z || ''), a: String(r.a || ''), m: r.m }));
@@ -734,6 +747,7 @@ function renderSettings(force) {
   $('#pa_agent').hidden = !L; $('#pa_mach').hidden = !L;
   $('#b_imp_l').hidden = false;
   if (!L && ME) { renderMe(); showMyInterv(true); }
+  showMyPlan(true);
   $('#p_interv_l').textContent = L ? 'Intervenants maintenance, un par ligne' : "Intervenants par défaut, un par ligne (pour les agents qui n'ont pas encore leur propre liste)";
   if (!A) return;
   $('#p_agent').value = S.agent || '';
@@ -749,19 +763,19 @@ function renderSettings(force) {
 /* machines the zone settings apply to: the machine base (Firebase) or the list typed in demo mode */
 const zoneMachines = () => LOCAL() ? S.machines : baseMachines();
 /* the list shown in the forms: mine, or else the zone list */
-const intervList = () => !LOCAL() && MYI.length ? MYI : S.intervenants;
+const intervList = () => !LOCAL() && myI().length ? myI() : S.intervenants;
 function showMyInterv(force) {
   const t = $('#me_interv'), m = $('#me_interv_msg');
-  if (force || document.activeElement !== t) t.value = MYI.join('\n');
+  if (force || document.activeElement !== t) t.value = myI().join('\n');
   if (myiErr) { m.textContent = myiErr === 'rules' ? "Liste personnelle pas encore disponible : l'administrateur doit mettre à jour les règles Firebase." : 'Liste non disponible : ' + myiErr; m.className = 'msg bad'; }
-  else if (!MYI.length && !m.textContent) { m.textContent = S.intervenants.length ? 'Pour le moment, la liste par défaut de la zone est utilisée.' : ''; m.className = 'msg'; }
+  else if (!myI().length && !m.textContent) { m.textContent = S.intervenants.length ? 'Pour le moment, la liste par défaut de la zone est utilisée.' : ''; m.className = 'msg'; }
 }
 $('#me_interv_save').addEventListener('click', async e => {
   const b = e.currentTarget, m = $('#me_interv_msg'), iv = cleanNames($('#me_interv').value);
   b.disabled = true; m.className = 'msg'; m.textContent = 'Enregistrement…';
   try {
-    await commit(fbWrite(x => x.set(FB.doc(fb.db, 'prefs', ME.uid), { intervenants: iv, updatedAt: iso() })));
-    MYI = iv; myiErr = ''; $('#me_interv').value = iv.join('\n');
+    await commit(fbWrite(x => x.set(prefRef(), { intervenants: iv, updatedAt: iso() }, { merge: true })));
+    PREFS.set(ME.uid, Object.assign({}, myPrefs(), { intervenants: iv })); myiErr = ''; $('#me_interv').value = iv.join('\n');
     m.textContent = iv.length ? 'Liste enregistrée : ' + iv.length + ' intervenant' + (iv.length > 1 ? 's' : '') + '. Ils apparaissent dans tes saisies.' : 'Liste vide : la liste par défaut de la zone est utilisée.';
     if (!ui.edit) refreshForm();
   } catch (err) { m.textContent = 'Liste non enregistrée : ' + errMsg(err); m.className = 'msg bad'; }
@@ -809,27 +823,59 @@ $('#p_logo_in').addEventListener('change', async e => {
 });
 $('#p_logo_rm').addEventListener('click', () => { logoDraft = null; showLogo(); $('#p_logo_msg').textContent = 'Retour au logo IMACAB : clique sur « Enregistrer les paramètres » pour confirmer.'; });
 /* compact planning editor: per day the machines stopped, plus a list to add one */
-function renderPlan(ms, plan = S.plan) {
+function renderPlan(ms, plan = S.plan, tb = $('#p_plan')) {
   const P = normPlan(plan);
-  $('#p_plan tbody').innerHTML = JOURS.map((j, k) => {
+  tb.querySelector('tbody').innerHTML = JOURS.map((j, k) => {
     const p = P.find(x => x.d === k + 1) || { ms: [], one: false }, rest = ms.filter(m => !p.ms.includes(m));
     return `<tr><td><b>${j}</b></td><td><div class="chips" role="group" aria-label="Machines arrêtées le ${j}">${p.ms.map(m => `<label class="chip"><input type="checkbox" data-d="${k + 1}" value="${esc(m)}" checked><span>${esc(m)}</span></label>`).join('')}`
       + (rest.length ? `<select data-add="${k + 1}" aria-label="Ajouter une machine le ${j}"><option value="">+ Ajouter une machine</option>${rest.map(m => `<option>${esc(m)}</option>`).join('')}</select>` : '') + `</div></td>`
       + `<td><select data-one="${k + 1}" aria-label="Règle du ${j}"><option value="0">Toutes ensemble</option><option value="1"${p.one ? ' selected' : ''}>Une seule, au choix</option></select></td></tr>`;
   }).join('');
 }
-const readPlan = raw => JOURS.map((j, k) => {
-  const ms = [...document.querySelectorAll(`#p_plan input[data-d="${k + 1}"]:checked`)].map(x => x.value), one = ($(`#p_plan select[data-one="${k + 1}"]`) || {}).value === '1';
+const readPlan = (raw, tb = $('#p_plan')) => JOURS.map((j, k) => {
+  const ms = [...tb.querySelectorAll(`input[data-d="${k + 1}"]:checked`)].map(x => x.value), one = (tb.querySelector(`select[data-one="${k + 1}"]`) || {}).value === '1';
   return { d: k + 1, ms, one: one && (raw || ms.length > 1) };
 }).filter(p => raw || p.ms.length);
 const planMachines = () => LOCAL() ? [...new Set($('#p_mach').value.split('\n').map(x => x.trim()).filter(Boolean))] : baseMachines();
-$('#p_plan').addEventListener('change', e => {
+/* "+ Ajouter une machine" in a planning table */
+const planAdd = (tb, machines) => tb.addEventListener('change', e => {
+  if (tb.id === 'me_plan') planDirty = true;
   const d = +e.target.dataset.add; if (!d || !e.target.value) return;
-  const P = readPlan(true), g = P.find(x => x.d === d);
+  const P = readPlan(true, tb), g = P.find(x => x.d === d);
   g.ms.push(e.target.value);
-  renderPlan(planMachines(), P);
-  const nx = $(`#p_plan select[data-add="${d}"]`); if (nx) nx.focus();
+  renderPlan(machines(), P, tb);
+  const nx = tb.querySelector(`select[data-add="${d}"]`); if (nx) nx.focus();
 });
+planAdd($('#p_plan'), planMachines);
+planAdd($('#me_plan'), () => ME ? ME.machines : []);
+/* my planning (agent): his machines only; until he saves one, the zone planning applies */
+function showMyPlan(force) {
+  const box = $('#pa_myplan'), m = $('#me_plan_msg');
+  box.hidden = LOCAL() || !ME || !ME.machines.length;
+  if (box.hidden) return;
+  const own = Array.isArray(myPrefs().plan);
+  if (force || !planDirty) { renderPlan(ME.machines, own ? myPrefs().plan : planFor(ME.machines), $('#me_plan')); planDirty = false; }
+  $('#me_plan_reset').hidden = !own;
+  if (myiErr) { m.textContent = myiErr === 'rules' ? "Planning personnel pas encore disponible : l'administrateur doit mettre à jour les règles Firebase." : 'Planning non disponible : ' + myiErr; m.className = 'msg bad'; }
+  else if (!m.dataset.keep) { m.textContent = own ? '' : "Pour le moment, c'est le planning par défaut de la zone. Modifie-le puis enregistre : il devient ton planning."; m.className = 'msg'; }
+}
+async function saveMyPlan(plan, btn, ok) {
+  const m = $('#me_plan_msg');
+  btn.disabled = true; m.className = 'msg'; m.textContent = 'Enregistrement…'; m.dataset.keep = '1';
+  try {
+    await commit(fbWrite(x => x.set(prefRef(), { plan: plan === null ? FB.deleteField() : plan, updatedAt: iso() }, { merge: true })));
+    const p = Object.assign({}, myPrefs()); if (plan === null) delete p.plan; else p.plan = plan;
+    PREFS.set(ME.uid, p); myiErr = ''; planDirty = false;
+    m.textContent = ok; showMyPlan(true); renderMe(); renderData();
+  } catch (err) { m.textContent = 'Planning non enregistré : ' + errMsg(err); m.className = 'msg bad'; }
+  btn.disabled = false;
+  setTimeout(() => { delete m.dataset.keep; }, 4000);
+}
+$('#me_plan_save').addEventListener('click', e => {
+  const P = readPlan(false, $('#me_plan')).map(p => ({ d: p.d, ms: p.ms.filter(x => ME.machines.includes(x)), one: p.one })).filter(p => p.ms.length);
+  saveMyPlan(P, e.currentTarget, P.length ? 'Planning enregistré : ' + P.map(p => JOURS[p.d - 1] + ' ' + p.ms.join(p.one ? ' ou ' : ' et ')).join(' · ') : 'Planning enregistré : aucun arrêt préventif.');
+});
+$('#me_plan_reset').addEventListener('click', e => saveMyPlan(null, e.currentTarget, 'Retour au planning par défaut de la zone.'));
 const readSil = () => [...document.querySelectorAll('#p_sil input:checked')].map(x => x.value);
 /* new machine base: redraw the machine lists of the settings, keeping what is ticked */
 function refreshZoneLists() {

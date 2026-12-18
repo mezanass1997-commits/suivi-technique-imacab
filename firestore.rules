@@ -46,13 +46,13 @@ service cloud.firestore {
       allow write: if ym.matches('^[0-9]{4}-[0-9]{2}$') && mine(m);
     }
 
-    // Liste personnelle des intervenants maintenance : chaque agent écrit la sienne.
+    // Réglages personnels : intervenants maintenance et planning des arrêts préventifs. Chaque agent écrit les siens.
     match /prefs/{uid} {
       allow read: if active() && (request.auth.uid == uid || admin());
       allow write: if active() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['intervenants', 'updatedAt'])
-        && request.resource.data.intervenants is list
-        && request.resource.data.intervenants.size() <= 60;
+        && request.resource.data.keys().hasOnly(['intervenants', 'plan', 'updatedAt'])
+        && (!('intervenants' in request.resource.data) || (request.resource.data.intervenants is list && request.resource.data.intervenants.size() <= 60))
+        && (!('plan' in request.resource.data) || (request.resource.data.plan is list && request.resource.data.plan.size() <= 7));
     }
 
     // Photos des bons de travail.

@@ -88,6 +88,6 @@ Données Firestore :
 - `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), actif, machines.
 - `machines/<machine>/months/<AAAA-MM>` : `{ r: { <id>: saisie } }`.
 - `photos/<id>` : photo d'un bon (image JPEG en texte), avec la machine.
-- `prefs/<uid>` : liste personnelle des intervenants maintenance de l'agent (lui seul l'écrit ; vide : la liste par défaut de la zone est utilisée).
+- `prefs/<uid>` : réglages personnels de l'agent, qu'il est seul à écrire : `intervenants` (sa liste d'intervenants maintenance) et `plan` (son planning des arrêts préventifs, pour ses machines). Sans liste ou sans planning, ceux de la zone (« par défaut », réglés par l'administrateur) sont utilisés.
 
 Les identifiants sont transformés en adresse `identifiant@suivi-imacab.example.com` pour Firebase (domaine réservé, aucun e-mail n'est envoyé).
