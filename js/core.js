@@ -1,0 +1,568 @@
+/* ===== core: schema, dates, stats, PowerPoint + Excel builders (no DOM) ===== */
+const POSTES = ['Matin', 'Après-midi', 'Nuit'];
+const STATUTS = ['Ouvert', 'En cours', 'Clôturé'];
+/* demo mode only (no Firebase): the machines of the first agent who used the app */
+const DEF_MACHINES = ['MONOSIL', 'MONOSIL2', 'RL1600', 'DR TWISTER', 'DR TWISTER 2', 'TROESTER3', 'ZONE FÛTS SILANE'];
+/* machines with silane check-lists (isolation lines); changed by the admin in Paramètres */
+const SILANE_MACHINES = ['MONOSIL', 'MONOSIL2', 'TROESTER3'];
+/* names used by the first version of the app -> names of the IMACAB machine base */
+const ALIAS = { 'MONOSIL1': 'MONOSIL', 'DRUM TWISTER 1': 'DR TWISTER', 'DRUM TWISTER 2': 'DR TWISTER 2' };
+const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+/* weekly preventive plan, by day: ms = machines stopped that day; one = only one of them, chosen on the day (never together) */
+const DEF_PLAN = [{ d: 1, ms: ['MONOSIL', 'MONOSIL2'], one: true }, { d: 2, ms: ['MONOSIL', 'MONOSIL2'], one: true }, { d: 3, ms: ['RL1600'], one: false }, { d: 4, ms: ['DR TWISTER', 'DR TWISTER 2'], one: false }];
+const OLD_DEF = 'MONOSIL1:1|MONOSIL2:2|RL1600:3|DRUM TWISTER 1:4|DRUM TWISTER 2:4';
+const normPlan = v => {
+  if (!Array.isArray(v)) return DEF_PLAN.map(p => ({ ...p, ms: [...p.ms] }));
+  if (v.some(p => p && Array.isArray(p.ms))) return v.filter(p => p && +p.d >= 1 && +p.d <= 7 && Array.isArray(p.ms))
+    .map(p => { const ms = [...new Set(p.ms.filter(m => typeof m === 'string' && m).map(m => ALIAS[m] || m))]; return { d: +p.d, ms, one: !!p.one && ms.length > 1 }; }).filter(p => p.ms.length);
+  /* older format, one day per machine: [{m, d}] */
+  const old = v.filter(p => p && typeof p.m === 'string' && +p.d >= 1 && +p.d <= 7);
+  if (old.map(p => p.m + ':' + p.d).sort().join('|') === OLD_DEF.split('|').sort().join('|')) return normPlan(null);
+  const out = [];
+  old.forEach(p => { const m = ALIAS[p.m] || p.m; let g = out.find(x => x.d === +p.d); if (!g) out.push(g = { d: +p.d, ms: [], one: false }); if (!g.ms.includes(m)) g.ms.push(m); });
+  return out.sort((a, b) => a.d - b.d);
+};
+const PREV_OK = /^(Réalisé|Partiel)/;
+
+const T = {
+  panne: { label: 'Panne', plural: 'Pannes', color: '#dc2626', resp: 'intervenant', f: [
+    { k: 'organe', l: 'Organe / sous-ensemble', t: 'text', ph: 'ex : cabestan, tête, enrouleur' },
+    { k: 'nature', l: 'Nature de la panne', t: 'select', o: ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Autre'] },
+    { k: 'description', l: 'Description de la panne', t: 'area', req: 1 },
+    { k: 'debut', l: 'Début arrêt', t: 'time' },
+    { k: 'fin', l: 'Fin arrêt', t: 'time' },
+    { k: 'duree', l: "Durée d'arrêt (min)", t: 'num' },
+    { k: 'cause', l: 'Cause identifiée', t: 'area' },
+    { k: 'action', l: 'Action réalisée', t: 'area' },
+    { k: 'intervenant', l: 'Intervenant(s) maintenance', t: 'people' },
+    { k: 'bt', l: 'N° bon de travail', t: 'text' },
+    { k: 'mes', l: 'Déclarée dans MES / GMAO', t: 'select', o: ['Oui', 'Non'] }] },
+  nc: { label: 'Défaut NC', plural: 'Défauts NC', m: 1, color: '#d97706', resp: '', f: [
+    { k: 'of', l: 'OF', t: 'text' },
+    { k: 'article', l: 'Article', t: 'text' },
+    { k: 'touret', l: 'N° touret / bobine', t: 'text' },
+    { k: 'defaut', l: 'Type de défaut', t: 'select', o: ['Spark / claquage', 'Diamètre hors tolérance', 'Épaisseur isolant / gaine', 'Excentricité / centrage', 'Aspect surface', 'Bulles / porosité', 'Réticulation (silane)', 'Marquage', 'Pas / assemblage', 'Rupture conducteur / fil', 'Bobinage / trancannage', 'Longueur / métrage', 'Autre'] },
+    { k: 'description', l: 'Description du défaut', t: 'area', req: 1 },
+    { k: 'position', l: 'Position du défaut (m)', t: 'text' },
+    { k: 'quantite', l: 'Quantité NC (m)', t: 'num' },
+    { k: 'dechet', l: 'Déchet (kg)', t: 'num' },
+    { k: 'decision', l: 'Décision', t: 'select', o: ['En attente Qualité', 'Recoupe / récupération', 'Retouche', 'Dérogation', 'Déclassement', 'Rebut / déchet'] },
+    { k: 'cause', l: 'Cause', t: 'area' },
+    { k: 'action', l: 'Action corrective', t: 'area' }] },
+  recl: { label: 'Réclamation', plural: 'Réclamations', color: '#be185d', resp: 'responsable', f: [
+    { k: 'origine', l: 'Origine', t: 'select', o: ['Client externe', 'Interne (poste aval)', 'Qualité / audit'] },
+    { k: 'client', l: 'Client / service émetteur', t: 'text' },
+    { k: 'ref', l: 'N° réclamation', t: 'text' },
+    { k: 'article', l: 'Article', t: 'text' },
+    { k: 'of', l: 'OF', t: 'text' },
+    { k: 'description', l: 'Objet de la réclamation', t: 'area', req: 1 },
+    { k: 'quantite', l: 'Quantité concernée (m)', t: 'num' },
+    { k: 'gravite', l: 'Gravité', t: 'select', o: ['Mineure', 'Majeure', 'Critique'] },
+    { k: 'cause', l: 'Analyse des causes', t: 'area' },
+    { k: 'action', l: 'Action corrective / préventive', t: 'area' },
+    { k: 'responsable', l: 'Responsable action', t: 'text' },
+    { k: 'echeance', l: 'Échéance', t: 'date' }] },
+  essai: { label: 'Essai', plural: 'Essais', m: 1, color: '#0369a1', resp: 'demandeur', f: [
+    { k: 'ref', l: "N° demande d'essai / dérogation", t: 'text' },
+    { k: 'demandeur', l: 'Demandeur', t: 'text' },
+    { k: 'objet', l: "Objet de l'essai", t: 'select', o: ['Nouvel article', 'Nouvelle matière', 'Nouveaux paramètres', 'Outillage / filière', 'Dérogation', 'Autre'] },
+    { k: 'article', l: 'Article', t: 'text' },
+    { k: 'description', l: 'Description / paramètres testés', t: 'area', req: 1 },
+    { k: 'resultat', l: 'Résultat', t: 'select', o: ['En cours', 'Conforme', 'Non conforme', 'À refaire'] },
+    { k: 'observations', l: 'Observations', t: 'area' }] },
+  ecart: { label: 'Écart tournée', plural: 'Écarts tournée', m: 1, color: '#4d7c0f', resp: 'responsable', f: [
+    { k: 'heure', l: 'Heure', t: 'time' },
+    { k: 'categorie', l: "Catégorie d'écart", t: 'select', o: ['Sécurité / EPI', 'Check-list 2e niveau', 'Paramètres process', 'Autocontrôle', 'Consignes / standard de poste', '5S / propreté', 'Qualité produit', 'Matière / consommables', 'Stockage / fuite produit chimique', 'Autre'] },
+    { k: 'description', l: 'Écart constaté', t: 'area', req: 1 },
+    { k: 'actionImm', l: 'Action immédiate', t: 'area' },
+    { k: 'responsable', l: 'Responsable', t: 'text' },
+    { k: 'echeance', l: 'Échéance', t: 'date' }] },
+  silane: { label: 'Check-list silane', plural: 'Check-lists silane', color: '#1d64c9', resp: 'verificateur', only: SILANE_MACHINES, f: [
+    { k: 'checklist', l: 'Check-list', t: 'select', o: ['Interne', 'Externe'], req: 1 },
+    { k: 'verificateur', l: 'Vérifiée par', t: 'text' },
+    { k: 'resultat', l: 'Résultat', t: 'select', o: ['Conforme', 'Non conforme'], req: 1 },
+    { k: 'pointsNC', l: 'Points non conformes', t: 'area', ph: 'Laisser vide si tout est conforme' },
+    { k: 'description', l: 'Observations / action', t: 'area' }] },
+  prev: { label: 'Arrêt préventif', plural: 'Arrêts préventifs', m: 1, color: '#0f766e', resp: 'intervenant', f: [
+    { k: 'arret', l: 'La machine a été arrêtée pour le préventif ?', t: 'select', o: ['Oui', 'Non'], req: 1 },
+    { k: 'realise', l: 'Préventif fait ?', t: 'select', o: ['Réalisé', 'Partiellement réalisé', 'Non réalisé'], req: 1, when: ['arret', 'Oui'] },
+    { k: 'debut', l: 'Début arrêt', t: 'time', when: ['arret', 'Oui'] },
+    { k: 'fin', l: 'Fin arrêt', t: 'time', when: ['arret', 'Oui'] },
+    { k: 'duree', l: "Durée d'arrêt (min)", t: 'num', when: ['arret', 'Oui'] },
+    { k: 'description', l: 'Travaux réalisés', t: 'area', when: ['arret', 'Oui'] },
+    { k: 'instruction', l: 'Instruction temporaire appliquée ?', t: 'select', o: ['Oui', 'Non'], req: 1, when: ['arret', 'Non'] },
+    { k: 'instructionTxt', l: 'Instruction temporaire / mesures prises', t: 'area', when: ['arret', 'Non'], ph: 'ex : surveillance renforcée du roulement, graissage manuel, contrôle température chaque 2 h' },
+    { k: 'raison', l: 'Raison (machine non arrêtée / préventif non fait)', t: 'text', ph: 'ex : commande urgente, pièce manquante' },
+    { k: 'anomalies', l: 'Anomalies constatées / travaux à programmer', t: 'area' },
+    { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
+    { k: 'bt', l: 'N° bon de travail / OT', t: 'text' }] },
+  bon: { label: 'Bon de travail', plural: 'Bons de travail', m: 1, color: '#2e2a86', resp: 'intervenant', noStat: 1, dateL: 'Émis le', f: [
+    { k: 'bt', l: 'N° bon de travail', t: 'text', req: 1 },
+    { k: 'nature', l: 'Nature', t: 'select', o: ['Curatif (panne)', 'Préventif', 'Amélioration', 'Sécurité', 'Autre'] },
+    { k: 'priorite', l: 'Priorité', t: 'select', o: ['Urgente', 'Normale', 'Planifiable'] },
+    { k: 'description', l: 'Travaux demandés', t: 'area', req: 1 },
+    { k: 'etatBon', l: 'État du bon', t: 'select', o: ['Émis', 'Réémis', 'En cours', 'Soldé', 'Annulé'], req: 1 },
+    { k: 'prevu', l: 'Prévu pour le', t: 'date' },
+    { k: 'action', l: 'Action réalisée', t: 'area' },
+    { k: 'dateSolde', l: 'Soldé le', t: 'date', when: ['etatBon', 'Soldé'] },
+    { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
+    { k: 'reemis', l: 'Historique des réémissions', t: 'area', ph: 'Rempli par le bouton « Réémettre » (onglet Interventions)' },
+    { k: 'photo', l: 'Photo du bon', t: 'photo' }] }
+};
+const TORDER = ['panne', 'bon', 'prev', 'nc', 'recl', 'essai', 'ecart', 'silane'];
+const COMMON = [
+  { k: 'date', l: 'Date', t: 'date', req: 1 },
+  { k: 'poste', l: 'Poste', t: 'select', o: POSTES },
+  { k: 'machine', l: 'Machine / zone', t: 'machine', req: 1 }];
+const STATF = { k: 'statut', l: 'Statut', t: 'select', o: STATUTS };
+const allFields = t => [...COMMON.map(f => f.k === 'date' && T[t].dateL ? Object.assign({}, f, { l: T[t].dateL }) : f), ...T[t].f, ...(T[t].noStat ? [] : [STATF])];
+/* a field with when:[k, v] is only asked when field k has value v */
+const shown = (f, v) => !f.when || (v[f.when[0]] || '') === f.when[1];
+/* the status of a work order follows its state */
+const normalize = r => { if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
+const prevDone = r => r.arret !== 'Non' && PREV_OK.test(r.realise || '');
+const prevEtat = r => r.arret === 'Non' ? (r.instruction === 'Oui' ? 'Non arrêtée · instruction temp.' : 'Non arrêtée · sans instruction') : r.realise || 'Saisi';
+const nReem = r => String(r.reemis || '').split('\n').filter(x => x.trim()).length;
+const etatOf = r => r.type === 'bon' ? r.etatBon || 'Émis' : r.type === 'prev' && r.statut !== 'Clôturé' ? prevEtat(r) : r.statut || '';
+const bonsOf = (all, a, b) => all.filter(r => r.type === 'bon' && r.date <= b && (r.date >= a || isOpen(r) || (r.dateSolde && r.dateSolde >= a)));
+const dueOf = r => r.echeance || (r.type === 'bon' && isOpen(r) ? r.prevu : '') || '';
+
+/* dates (local, never UTC) */
+const pad = n => String(n).padStart(2, '0');
+const ds = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const pd = s => { const [a, b, c] = s.split('-').map(Number); return new Date(a, b - 1, c); };
+const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
+const today = () => ds(new Date());
+const fr = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+const monday = s => addD(s, -((pd(s).getDay() + 6) % 7));
+const isoWeek = s => {
+  const t = pd(monday(s)); t.setDate(t.getDate() + 3);
+  const y = t.getFullYear(), f = pd(monday(y + '-01-04'));
+  return { y, w: 1 + Math.round((t - f) / 6048e5 - 3 / 7) };
+};
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const monthEnd = (y, m) => ds(new Date(y, m + 1, 0));
+const daysBetween = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
+
+/* numbers */
+const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; };
+const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const fmtH = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60); };
+const isOpen = r => r.type === 'silane' ? r.resultat === 'Non conforme' && r.statut !== 'Clôturé' : r.statut !== 'Clôturé';
+const sum = (a, k) => a.reduce((s, r) => s + num(r[k]), 0);
+const countBy = (a, k) => { const m = new Map(); a.forEach(r => { const v = r[k] || 'Non renseigné'; m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((x, y) => y[1] - x[1]); };
+const subj = r => r.type === 'silane' ? ['Check-list ' + (r.checklist || '').toLowerCase() + ' : ' + (r.resultat || ''), r.pointsNC, r.description].filter(Boolean).join(' – ')
+  : r.type === 'bon' ? [r.bt && 'BT ' + r.bt, r.description].filter(Boolean).join(' : ')
+  : r.type === 'prev' ? r.description || [r.arret === 'Non' ? 'Machine non arrêtée' + (r.instruction === 'Oui' ? ', instruction temporaire' : ', sans instruction temporaire') : 'Préventif ' + (r.realise || '').toLowerCase(), r.instructionTxt, r.raison].filter(Boolean).join(' – ')
+  : r.description || '';
+const trunc = (s, n) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const byDate = (a, b) => (a.date + (a.debut || a.heure || '')).localeCompare(b.date + (b.debut || b.heure || ''));
+
+function stats(recs, machines) {
+  const ms = [...machines];
+  recs.forEach(r => { if (r.machine && !ms.includes(r.machine)) ms.push(r.machine); });
+  const of = t => recs.filter(r => r.type === t);
+  const P = of('panne'), N = of('nc'), R = of('recl'), E = of('essai'), X = of('ecart'), L = of('silane'), Q = of('prev'), B = of('bon');
+  const arret = sum(P, 'duree');
+  const row = m => {
+    const f = a => a.filter(r => r.machine === m), p = f(P), a = sum(p, 'duree');
+    return { m, pannes: p.length, arret: a, mttr: p.length ? a / p.length : 0, nc: f(N).length, qnc: sum(f(N), 'quantite'),
+      recl: f(R).length, essais: f(E).length, ecarts: f(X).length, ecOuv: f(X).filter(isOpen).length,
+      sil: f(L).length, silNC: f(L).filter(r => r.resultat === 'Non conforme').length, prev: f(Q).length, prevMin: sum(f(Q), 'duree'), bons: f(B).length, bonOuv: f(B).filter(isOpen).length };
+  };
+  return { P, N, R, E, X, L, Q, B, bonOuv: B.filter(isOpen).length, prevMin: sum(Q, 'duree'), arret, mttr: P.length ? arret / P.length : 0, qnc: sum(N, 'quantite'), dechet: sum(N, 'dechet'),
+    ecOuv: X.filter(isOpen).length, silNC: L.filter(r => r.resultat === 'Non conforme').length, rows: ms.map(row) };
+}
+
+/* planned preventive stops of a period, matched with the entries of the same week */
+function prevPlan(plan, recs, a, b) {
+  const t = today(), P = normPlan(plan), list = [], used = new Set();
+  /* whole weeks, so a day's slot sees the entries of the other days of its week */
+  for (let w = monday(a); w <= b; w = addD(w, 7)) {
+    const slots = [];
+    for (let i = 0; i < 7; i++) { const x = addD(w, i); P.filter(p => p.d === i + 1).forEach(p => (p.one ? [p.ms] : p.ms.map(m => [m])).forEach(ms => slots.push({ date: x, ms, rec: null }))); }
+    const pool = recs.filter(r => r.type === 'prev' && monday(r.date) === w).sort(byDate);
+    const take = (o, f) => { const r = pool.find(r => !used.has(r.id) && o.ms.includes(r.machine) && f(r)); if (r) { used.add(r.id); o.rec = r; } };
+    [r => prevDone(r), () => true].forEach(f => slots.forEach(o => o.rec || take(o, r => r.date === o.date && f(r))));
+    [r => prevDone(r), () => true].forEach(f => slots.forEach(o => o.rec || take(o, f)));
+    slots.filter(o => o.date >= a && o.date <= b).forEach(o => { const r = o.rec;
+      list.push({ date: o.date, m: r ? r.machine : o.ms.join(' ou '), ms: o.ms, one: o.ms.length > 1, rec: r, done: !!r && prevDone(r), due: o.date <= t, etat: r ? prevEtat(r) : o.date <= t ? 'Non saisi' : 'À venir' }); });
+  }
+  const extra = recs.filter(r => r.type === 'prev' && r.date >= a && r.date <= b && !used.has(r.id));
+  const due = list.filter(o => o.due).length, done = list.filter(o => o.done).length, nonArr = list.filter(o => o.rec && o.rec.arret === 'Non').length;
+  const of = m => { const l = list.filter(o => o.due && (o.rec ? o.rec.machine === m : o.ms.length === 1 && o.ms[0] === m)); return l.length ? l.filter(o => o.done).length + '/' + l.length : ''; };
+  return { list, extra, due, done, nonArr, rate: due ? Math.round(100 * done / due) : null, of };
+}
+
+/* report periods */
+function periodOf(kind, key) {
+  if (kind === 'hebdo') {
+    const a = key, b = addD(a, 6), w = isoWeek(a), pa = addD(a, -7), pw = isoWeek(pa);
+    return { kind, a, b, pa, pb: addD(a, -1), short: 'S' + w.w, prevShort: 'S' + pw.w,
+      label: 'Semaine ' + w.w + ' · ' + w.y, range: 'du ' + fr(a) + ' au ' + fr(b), file: 'Rapport_agent_technique_S' + pad(w.w) + '_' + w.y };
+  }
+  const [y, m] = key.split('-').map(Number), a = key + '-01', b = monthEnd(y, m - 1);
+  const pdx = new Date(y, m - 2, 1), pa = ds(pdx), pb = monthEnd(pdx.getFullYear(), pdx.getMonth());
+  const name = MOIS[m - 1];
+  return { kind, a, b, pa, pb, short: name + ' ' + y, prevShort: MOIS[pdx.getMonth()],
+    label: name[0].toUpperCase() + name.slice(1) + ' ' + y, range: 'du ' + fr(a) + ' au ' + fr(b), file: 'Rapport_agent_technique_' + y + '-' + pad(m) };
+}
+function weeksOf(per) {
+  const out = []; let w = monday(per.a);
+  const t = today();
+  while (w <= per.b && w <= t) { out.push({ a: w < per.a ? per.a : w, b: addD(w, 6) > per.b ? per.b : addD(w, 6), lab: 'S' + isoWeek(w).w }); w = addD(w, 7); }
+  return out;
+}
+
+/* what the deck will contain, for the preview list */
+function deckPlan(recs, hasPrev, hasBon) {
+  const st = stats(recs, []), out = ['Couverture', 'Synthèse et tableau par machine'];
+  if (st.P.length) out.push('Pannes : graphiques', 'Pannes : détail');
+  if (hasBon || st.B.length) out.push('Bons de travail : émis, réémis, soldés');
+  if (hasPrev || st.Q.length) out.push('Arrêts préventifs : prévu / réalisé');
+  if (st.N.length) out.push('Défauts NC : graphiques', 'Défauts NC : détail');
+  if (st.R.length) out.push('Réclamations');
+  if (st.E.length) out.push('Essais');
+  if (st.X.length) out.push('Écarts de tournée : graphique', 'Écarts de tournée : détail');
+  out.push("Plan d'actions ouvertes");
+  return out;
+}
+
+/* ===== PowerPoint (PptxGenJS) ===== */
+function buildDeck(PptxGenJS, c) {
+  /* c: {per, recs, prev, all, machines, agent, entete} */
+  /* IMACAB report palette (same as the Gemba Walk reports) */
+  const INK = '0F172A', NV = '2E2A86', BL = '1D64C9', LT = 'EEF6FF', MU = '64748B', LN = 'CBD5E1', SO = 'F8FAFC', WH = 'FFFFFF', BR = 'DC2626', GR = '16A34A', AM = 'F59E0B', AMT = 'B45309', F = 'Calibri', W = 13.333;
+  const logo = c.logo && c.logo.data && c.logo.w && c.logo.h ? c.logo : null, logoData = logo ? String(logo.data).replace(/^data:/, '') : '';
+  const per = c.per, st = stats(c.recs, c.machines), pv = stats(c.prev, c.machines), pp = prevPlan(c.plan, c.all, per.a, per.b);
+  const clean = s => String(s || '').replace(/&/g, 'et');
+  const p = new PptxGenJS();
+  p.layout = 'LAYOUT_WIDE';
+  p.theme = { headFontFace: F, bodyFontFace: F };
+  p.author = clean(c.agent) || 'Agent technique';
+  p.title = "Rapport d'agent technique " + per.label;
+  const footer = clean([c.entete, "Rapport d'agent technique", per.label].filter(Boolean).join(' · '));
+  const lw = logo ? Math.min(1.9, logo.w / logo.h * 0.55) : 0;
+  p.defineSlideMaster({ title: 'CONTENU', background: { color: WH }, margin: [0.5, 0.5, 0.6, 0.5],
+    objects: [
+      { rect: { x: 0, y: 0, w: W, h: 0.09, fill: { color: BL } } },
+      { rect: { x: 0, y: 7.08, w: W, h: 0.42, fill: { color: SO } } },
+      { text: { text: footer, options: { x: 0.6, y: 7.1, w: 10, h: 0.38, fontSize: 10, color: MU, fontFace: F, margin: 0, valign: 'middle' } } },
+      ...(logo ? [{ image: { x: W - 0.6 - lw, y: 0.3, w: lw, h: 0.55, data: logoData } }] : []),
+      { placeholder: { options: { name: 'title', type: 'title', x: 0.6, y: 0.28, w: logo ? 11.9 - lw : 12.13, h: 0.62, fontSize: 24, bold: true, color: NV, fontFace: F, valign: 'middle', align: 'left', margin: 0 }, text: '' } }],
+    slideNumber: { x: W - 1.1, y: 7.12, w: 0.6, h: 0.32, fontSize: 10, color: MU, fontFace: F, align: 'right' } });
+  p.defineSlideMaster({ title: 'COUVERTURE', background: { color: NV } });
+
+  const secs = new Set();
+  const S = (title, sec, sub) => {
+    if (!secs.has(sec)) { p.addSection({ title: sec }); secs.add(sec); }
+    const s = p.addSlide({ masterName: 'CONTENU', sectionTitle: sec });
+    s.addText(title, { placeholder: 'title' });
+    s.addText(sub || sec + '  ·  ' + per.label + ' · ' + per.range, { x: 0.6, y: 0.88, w: 10.2, h: 0.36, fontFace: F, fontSize: 13, color: MU, margin: 0, valign: 'top' });
+    return s;
+  };
+  const tx = (s, text, o) => s.addText(text, Object.assign({ fontFace: F, color: INK, isTextBox: true, margin: 0, valign: 'top' }, o));
+  const card = (s, x, y, w, h, fill, line) => s.addShape(p.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill }, line: { color: line, width: 0.75 } });
+  const chart = (s, labels, series, o) => s.addChart(p.charts.BAR, series.map((v, i) => ({ name: (o.names || [])[i] || o.title, labels, values: v })), Object.assign({
+    x: o.x, y: o.y, w: o.w, h: o.h, barDir: o.dir || 'bar', barGrouping: o.stack ? 'stacked' : 'clustered',
+    showTitle: true, title: o.title, titleFontSize: 14, titleColor: INK, titleFontFace: F,
+    showValue: true, dataLabelPosition: o.stack ? 'ctr' : 'outEnd', dataLabelFontSize: 11, dataLabelColor: o.stack ? WH : INK, dataLabelFontFace: F, dataLabelFormatCode: '#,##0;;;',
+    catAxisLabelColor: INK, catAxisLabelFontSize: 11, catAxisLabelFontFace: F, catAxisLineShow: false,
+    catAxisOrientation: (o.dir || 'bar') === 'bar' ? 'maxMin' : 'minMax',
+    valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
+    showLegend: series.length > 1, legendPos: 'b', legendFontSize: 11, legendFontFace: F, legendColor: INK,
+    chartColors: o.colors || [BL], barGapWidthPct: labels.length * series.length <= 3 ? 180 : labels.length <= 5 ? 90 : 55 }, o.extra || {}));
+  const cellFill = i => ({ color: i % 2 ? SO : WH });
+  const table = (s, head, rows, colW0, o = {}) => {
+    const tw = o.w ?? 12.13, cs = colW0.reduce((a, b) => a + b, 0), colW = colW0.map(x => Math.round(x * tw / cs * 1000) / 1000);
+    const H = head.map(h => ({ text: h, options: { bold: true, color: WH, fill: { color: NV }, fontSize: 11 } }));
+    const R = rows.map((r, i) => r.map(v => (v && typeof v === 'object') ? { text: String(v.text ?? ''), options: Object.assign({ fill: cellFill(i) }, v.o || {}) } : { text: String(v ?? ''), options: { fill: cellFill(i) } }));
+    s.addTable([H, ...R], { x: o.x ?? 0.6, y: o.y ?? 1.45, w: o.w ?? 12.13, colW, fontSize: o.fs || 10.5, fontFace: F, color: INK,
+      border: { type: 'solid', pt: 0.5, color: LN }, valign: 'middle', margin: [0.04, 0.08, 0.04, 0.08], rowH: o.rowH || 0.32, autoPage: false });
+  };
+  /* fill each slide by estimated row height (10.5 pt text, wraps by column width) */
+  const rowH = (r, colW) => Math.max(0.3, Math.max(...r.map((v, i) => {
+    const t = String(v && typeof v === 'object' ? v.text ?? '' : v ?? ''), cpl = Math.max(4, Math.floor((colW[i] - 0.16) * 72 / 5.4));
+    return Math.ceil(Math.max(1, t.length) / cpl);
+  })) * 0.16 + 0.09);
+  const paged = (title, sec, head, rows, colW, room = 5.3) => {
+    let i = 0, first = true, last = null;
+    while (i < rows.length) {
+      let h = 0.4, j = i;
+      while (j < rows.length && (j === i || h + rowH(rows[j], colW) <= room)) h += rowH(rows[j++], colW);
+      table(last = S(first ? title : title + ' (suite)', sec), head, rows.slice(i, j), colW);
+      i = j; first = false;
+    }
+    return last;
+  };
+  const st_ = r => ({ text: r.statut || 'Ouvert', o: isOpen(r) ? { color: r.statut === 'En cours' ? AMT : BR, bold: true } : { color: GR } });
+  const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const plural = (n, s, pl) => fmtN(n) + ' ' + (n > 1 ? (pl || s + 's') : s);
+
+  /* 1. cover */
+  {
+    const s = p.addSlide({ masterName: 'COUVERTURE' }), pale = 'A5B4FC';
+    s.addShape(p.shapes.RECTANGLE, { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: BL }, line: { color: BL } });
+    if (logo) {
+      const iw = Math.min(3.4, logo.w / logo.h);
+      s.addShape(p.shapes.ROUNDED_RECTANGLE, { x: 0.9, y: 0.7, w: iw + 0.5, h: 1.4, rectRadius: 0.12, fill: { color: WH }, line: { color: WH } });
+      s.addImage({ data: logoData, x: 1.15, y: 0.9, w: iw, h: 1 });
+    } else if (c.entete) tx(s, clean(c.entete), { x: 0.9, y: 0.9, w: 11.5, h: 0.5, fontSize: 18, bold: true, color: 'E0E7FF' });
+    tx(s, per.kind === 'hebdo' ? 'Rapport hebdomadaire' : 'Rapport mensuel', { x: 0.9, y: 2.4, w: 11.5, h: 0.45, fontSize: 18, bold: true, color: pale });
+    tx(s, "Rapport d'agent technique", { x: 0.9, y: 2.82, w: 11.5, h: 0.9, fontSize: 44, bold: true, color: WH });
+    tx(s, per.label + ' · ' + per.range, { x: 0.9, y: 3.72, w: 11.5, h: 0.55, fontSize: 24, color: 'C7D2FE' });
+    [[fmtN(st.P.length), plural(st.P.length, 'panne').replace(/^\S+ /, '')], [fmtH(st.arret), "d'arrêt machine"], [fmtN(st.B.length), st.B.length > 1 ? 'bons de travail' : 'bon de travail'], [fmtN(st.X.length), st.X.length > 1 ? 'écarts de tournée' : 'écart de tournée']]
+      .forEach(([v, l], i) => {
+        tx(s, v, { x: 0.9 + i * 2.95, y: 4.55, w: 2.8, h: 0.75, fontSize: 36, bold: true, color: WH });
+        tx(s, l, { x: 0.9 + i * 2.95, y: 5.3, w: 2.8, h: 0.4, fontSize: 14, color: 'E0E7FF' });
+      });
+    const zs = [...new Set(c.zones || [])];
+    tx(s, c.machines.length <= 8 ? c.machines.join(' · ') : plural(c.machines.length, 'machine') + (zs.length ? ' · zone' + (zs.length > 1 ? 's ' : ' ') + zs.join(', ') : ''), { x: 0.9, y: 6.05, w: 11.5, h: 0.35, fontSize: 12, color: pale });
+    tx(s, clean([logo && c.entete, 'Établi par : ' + (c.agent || '……………') + ', agent technique', 'édité le ' + fr(today())].filter(Boolean).join(' · ')), { x: 0.9, y: 6.55, w: 11.5, h: 0.35, fontSize: 12, color: pale });
+  }
+
+  /* 2. synthesis */
+  {
+    const top = [...st.rows].sort((a, b) => b.arret - a.arret)[0];
+    const title = st.P.length ? fmtH(st.arret) + " d'arrêt, " + top.m + ' en tête (' + pct(top.arret, st.arret) + ' %)'
+      : st.N.length ? 'Aucune panne déclarée, ' + plural(st.N.length, 'défaut NC', 'défauts NC')
+      : 'Aucune panne ni défaut NC déclaré';
+    const s = S(title, 'Synthèse');
+    const delta = (cur, prev, bad) => {
+      const d = Math.round(cur - prev);
+      if (!d) return { t: '= ' + per.prevShort, c: MU };
+      return { t: (d > 0 ? '▲ +' : '▼ −') + fmtN(Math.abs(d)) + ' vs ' + per.prevShort, c: (d > 0) === bad ? BR : GR };
+    };
+    const K = [
+      ['Pannes', fmtN(st.P.length), delta(st.P.length, pv.P.length, true)],
+      ["Temps d'arrêt", fmtH(st.arret), delta(st.arret, pv.arret, true), true],
+      ['MTTR', fmtN(st.mttr) + ' min', delta(st.mttr, pv.mttr, true)],
+      ['Défauts NC', fmtN(st.N.length), { t: fmtN(st.qnc) + ' m NC', c: MU }],
+      ['Réclamations', fmtN(st.R.length), delta(st.R.length, pv.R.length, true)],
+      ['Écarts tournée', fmtN(st.X.length), { t: fmtN(st.ecOuv) + ' encore ouvert' + (st.ecOuv > 1 ? 's' : ''), c: st.ecOuv ? BR : MU }],
+      ['Bons de travail', fmtN(st.B.length), { t: fmtN(st.bonOuv) + ' encore ouvert' + (st.bonOuv > 1 ? 's' : ''), c: st.bonOuv ? BR : MU }],
+      ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', { t: pp.due ? pp.rate + ' % du planning' : 'rien de prévu à date', c: pp.due && pp.done < pp.due ? BR : MU }, pp.due && pp.done < pp.due]];
+    const cw = 1.4, gap = (12.13 - 8 * cw) / 7;
+    K.forEach(([l, v, d, hot], i) => {
+      const x = 0.6 + i * (cw + gap), col = hot ? BR : i >= 6 ? BL : NV;
+      card(s, x, 1.45, cw, 1.4, SO, LN);
+      s.addShape(p.shapes.RECTANGLE, { x, y: 1.45, w: 0.07, h: 1.4, fill: { color: col }, line: { color: col } });
+      tx(s, v, { x: x + 0.15, y: 1.53, w: cw - 0.2, h: 0.58, fontSize: 22, bold: true, color: col, valign: 'middle' });
+      tx(s, l, { x: x + 0.15, y: 2.1, w: cw - 0.2, h: 0.3, fontSize: 11.5, color: MU });
+      tx(s, d.t, { x: x + 0.15, y: 2.42, w: cw - 0.2, h: 0.36, fontSize: 10, color: d.c });
+    });
+    /* machines with no entry and no planned stop are listed under the table, not as empty rows */
+    const busy = r => r.pannes || r.nc || r.recl || r.essais || r.ecarts || r.bons || r.prev || r.sil || pp.of(r.m);
+    const quiet = st.rows.filter(r => !busy(r)).map(r => r.m);
+    const rows = st.rows.filter(busy).map(r => [{ text: r.m, o: { bold: true } }, r.pannes, fmtN(r.arret), r.pannes ? fmtN(r.mttr) : '–', r.nc, fmtN(r.qnc), r.recl, r.essais, r.ecarts + (r.ecOuv ? ' (' + r.ecOuv + ' ouv.)' : ''), r.bons ? r.bons + (r.bonOuv ? ' (' + r.bonOuv + ' ouv.)' : '') : '–', pp.of(r.m) || '–']);
+    rows.push([{ text: 'Total', o: { bold: true } }, ...[st.P.length, fmtN(st.arret), st.P.length ? fmtN(st.mttr) : '–', st.N.length, fmtN(st.qnc), st.R.length, st.E.length, st.X.length + (st.ecOuv ? ' (' + st.ecOuv + ' ouv.)' : ''), st.B.length + (st.bonOuv ? ' (' + st.bonOuv + ' ouv.)' : ''), pp.due ? pp.done + '/' + pp.due : '–'].map(v => ({ text: v, o: { bold: true } }))]);
+    const MH = ['Machine / zone', 'Pannes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Réclam.', 'Essais', 'Écarts', 'Bons de travail', 'Préventif'], MW = [2.15, 0.8, 1.0, 0.95, 0.9, 1.0, 0.85, 0.75, 1.2, 1.28, 1.25];
+    const qt = quiet.length ? 'Sans saisie sur la période : ' + (quiet.length > 14 ? quiet.slice(0, 14).join(', ') + ' et ' + (quiet.length - 14) + ' autres' : quiet.join(', ')) : '';
+    if (rows.length <= 10) {
+      table(s, MH, rows, MW, { y: 3.1, fs: 11, rowH: rows.length > 8 ? 0.3 : 0.34 });
+      if (qt) tx(s, trunc(qt, 220), { x: 0.6, y: 3.25 + (rows.length + 1) * (rows.length > 8 ? 0.3 : 0.34), w: 12.13, h: 0.3, fontSize: 10.5, color: MU });
+    } else {
+      const act = st.rows.filter(busy), top8 = [...act].sort((x, y) => y.arret - x.arret || (y.pannes + y.nc + y.ecarts) - (x.pannes + x.nc + x.ecarts)).slice(0, 8).map(r => rows[act.indexOf(r)]);
+      tx(s, 'Les 8 machines les plus touchées · tableau complet des ' + plural(act.length, 'machine') + ' page suivante', { x: 0.6, y: 3.0, w: 12.13, h: 0.3, fontSize: 12, color: MU });
+      table(s, MH, top8, MW, { y: 3.35, fs: 11, rowH: 0.3 });
+      const ls = paged('Tableau par machine', 'Synthèse', MH, rows, MW, 4.95);
+      if (qt) tx(ls, trunc(qt, 220), { x: 0.6, y: 6.62, w: 12.13, h: 0.3, fontSize: 10.5, color: MU });
+    }
+  }
+
+  /* monthly: trend per week */
+  if (per.kind === 'mensuel') {
+    const W = weeksOf(per).map(w => ({ lab: w.lab, st: stats(c.recs.filter(r => r.date >= w.a && r.date <= w.b), []) }));
+    const s = S('Évolution semaine par semaine', 'Synthèse');
+    chart(s, W.map(w => w.lab), [W.map(w => Math.round(w.st.arret))], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: "Temps d'arrêt par semaine (min)" });
+    chart(s, W.map(w => w.lab), [W.map(w => w.st.P.length), W.map(w => w.st.N.length), W.map(w => w.st.X.length)],
+      { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: 'Pannes, défauts NC et écarts par semaine (nb)', names: ['Pannes', 'Défauts NC', 'Écarts'], colors: [BR, AM, NV] });
+  }
+
+  /* pannes */
+  if (st.P.length) {
+    const rows = [...st.rows].filter(r => r.pannes).sort((a, b) => b.arret - a.arret), top = rows[0];
+    const s = S(top.m + ' : ' + pct(top.arret, st.arret) + " % du temps d'arrêt", 'Pannes');
+    chart(s, rows.map(r => r.m), [rows.map(r => Math.round(r.arret))], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: "Temps d'arrêt par machine (min)" });
+    const nat = countBy(st.P, 'nature');
+    chart(s, nat.map(n => n[0]), [nat.map(n => n[1])], { x: 6.78, y: 1.45, w: 5.95, h: 5.4, title: 'Pannes par nature (nb)', colors: [NV] });
+    paged('Détail des pannes, par durée', 'Pannes', ['Date', 'Machine', 'Nature / organe', 'Description', 'Durée (min)', 'Action réalisée', 'Intervenant', 'N° BT', 'Statut'],
+      [...st.P].sort((a, b) => num(b.duree) - num(a.duree)).map(r => [fr(r.date), r.machine, trunc([r.nature, r.organe].filter(Boolean).join(' – '), 40), trunc(r.description, 110), r.duree ? fmtN(num(r.duree)) : '', trunc(r.action, 80), trunc(r.intervenant, 40), r.bt || '', st_(r)]),
+      [0.95, 1.45, 1.6, 2.4, 0.85, 2.0, 1.2, 0.95, 0.93]);
+  }
+
+  /* work orders: issued in the period, closed in it, or still open at its end */
+  const BN = bonsOf(c.all, per.a, per.b);
+  if (BN.length) {
+    const sol = BN.filter(r => r.etatBon === 'Soldé').length, ouv = BN.filter(isOpen).length, rem = BN.filter(r => nReem(r)).length;
+    const ref = per.b < today() ? per.b : today();
+    const late = r => isOpen(r) && (r.prevu || r.date) < ref;
+    paged(plural(BN.length, 'bon') + ' de travail : ' + plural(sol, 'soldé') + ', ' + fmtN(ouv) + ' encore ouvert' + (ouv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'réémis', 'réémis') : ''), 'Bons de travail',
+      ['N° BT', 'Émis le', 'Machine', 'Travaux demandés', 'Réémis', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
+      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.machine, trunc(r.description, 100), nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
+        { text: (r.etatBon || 'Émis') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 90)]),
+      [0.95, 0.95, 1.35, 2.6, 0.7, 0.95, 1.3, 0.9, 2.63]);
+  }
+
+  /* preventive stops */
+  if (pp.list.length || pp.extra.length) {
+    const col = e => /^Réalisé/.test(e) ? { color: GR, bold: true } : e === 'À venir' ? { color: MU } : /instruction temp/.test(e) ? { color: AMT, bold: true } : { color: BR, bold: true };
+    const arr = r => r ? (r.arret || (r.realise ? 'Oui' : '')) : '';
+    const work = r => trunc(r && (r.description || r.instructionTxt || r.raison), 95);
+    const rows = [...pp.list.map(o => [JOURS[(pd(o.date).getDay() + 6) % 7].slice(0, 3) + '. ' + fr(o.date), o.m, arr(o.rec), { text: o.etat, o: col(o.etat) }, o.rec ? fr(o.rec.date) : '', o.rec && o.rec.duree ? fmtN(num(o.rec.duree)) : '', work(o.rec), trunc(o.rec && o.rec.anomalies, 80), (o.rec && o.rec.bt) || '']),
+      ...pp.extra.sort(byDate).map(r => ['Hors planning', r.machine, arr(r), { text: prevEtat(r), o: col(prevEtat(r)) }, fr(r.date), r.duree ? fmtN(num(r.duree)) : '', work(r), trunc(r.anomalies, 80), r.bt || ''])];
+    paged(pp.due ? 'Préventif : ' + pp.done + ' réalisé' + (pp.done > 1 ? 's' : '') + ' sur ' + pp.due + ' prévu' + (pp.due > 1 ? 's' : '') + ' (' + pp.rate + ' %)' + (pp.nonArr ? ', ' + pp.nonArr + ' machine' + (pp.nonArr > 1 ? 's' : '') + ' non arrêtée' + (pp.nonArr > 1 ? 's' : '') : '') : 'Arrêts préventifs planifiés', 'Préventif',
+      ['Jour prévu', 'Machine', 'Arrêtée', 'Résultat', 'Saisi le', 'Durée (min)', 'Travaux / instruction temporaire', 'Anomalies constatées', 'N° OT'], rows,
+      [1.3, 1.4, 0.85, 1.6, 0.95, 0.75, 2.6, 1.95, 0.93]);
+  }
+
+  /* NC */
+  if (st.N.length) {
+    const d = countBy(st.N, 'defaut'), q = st.qnc > 0;
+    const s = S(d[0][0] + ' : 1er défaut (' + plural(d[0][1], 'cas', 'cas') + ' sur ' + st.N.length + ')', 'Défauts NC');
+    chart(s, d.map(x => x[0]), [d.map(x => x[1])], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: 'Défauts NC par type (nb)', colors: [AM] });
+    const rows = [...st.rows].filter(r => r.nc).sort((a, b) => q ? b.qnc - a.qnc : b.nc - a.nc);
+    chart(s, rows.map(r => r.m), [rows.map(r => q ? Math.round(r.qnc) : r.nc)], { x: 6.78, y: 1.45, w: 5.95, h: 5.4, title: q ? 'Quantité NC par machine (m)' : 'Défauts NC par machine (nb)', colors: [NV] });
+    paged('Détail des défauts NC', 'Défauts NC', ['Date', 'Machine', 'OF / article', 'Défaut', 'Description', 'Qté (m)', 'Décision', 'Action', 'Statut'],
+      [...st.N].sort(byDate).map(r => [fr(r.date), r.machine, trunc([r.of, r.article].filter(Boolean).join(' / '), 40), r.defaut || '', trunc(r.description, 90), r.quantite ? fmtN(num(r.quantite)) : '', r.decision || '', trunc(r.action, 60), st_(r)]),
+      [0.95, 1.45, 1.5, 1.55, 2.2, 0.8, 1.35, 1.6, 0.93]);
+  }
+
+  /* reclamations */
+  if (st.R.length) {
+    const crit = st.R.filter(r => r.gravite === 'Critique').length;
+    paged(plural(st.R.length, 'réclamation') + (crit ? ', dont ' + crit + ' critique' + (crit > 1 ? 's' : '') : ' sur la période'), 'Réclamations',
+      ['Date', 'Origine / client', 'N°', 'Machine', 'Objet', 'Gravité', 'Action', 'Statut'],
+      [...st.R].sort(byDate).map(r => [fr(r.date), trunc([r.origine, r.client].filter(Boolean).join(' – '), 45), r.ref || '', r.machine, trunc(r.description, 110), { text: r.gravite || '', o: r.gravite === 'Critique' ? { color: BR, bold: true } : {} }, trunc(r.action, 70), st_(r)]),
+      [1.0, 1.9, 1.0, 1.5, 3.2, 0.95, 2.0, 0.78]);
+  }
+
+  /* essais */
+  if (st.E.length) {
+    const res = countBy(st.E, 'resultat').map(([k, n]) => n + ' ' + k.toLowerCase() + (n > 1 && /conforme$/.test(k) ? 's' : '')).join(', ');
+    paged(plural(st.E.length, 'essai') + ' : ' + res, 'Essais',
+      ['Date', 'Machine', 'N° demande', 'Objet', 'Article', 'Description / paramètres', 'Résultat', 'Observations'],
+      [...st.E].sort(byDate).map(r => [fr(r.date), r.machine, r.ref || '', r.objet || '', r.article || '', trunc(r.description, 120), { text: r.resultat || '', o: r.resultat === 'Non conforme' ? { color: BR, bold: true } : r.resultat === 'Conforme' ? { color: GR } : {} }, trunc(r.observations, 60)]),
+      [0.95, 1.45, 0.95, 1.4, 1.4, 3.3, 1.15, 1.73]);
+  }
+
+  /* ecarts */
+  if (st.X.length) {
+    const cats = countBy(st.X, 'categorie').map(x => x[0]);
+    const s = S(plural(st.X.length, 'écart') + ' relevés en tournée, ' + pct(st.X.length - st.ecOuv, st.X.length) + ' % clôturés', 'Écarts tournée');
+    chart(s, cats, [cats.map(k => st.X.filter(r => (r.categorie || 'Non renseigné') === k && isOpen(r)).length), cats.map(k => st.X.filter(r => (r.categorie || 'Non renseigné') === k && !isOpen(r)).length)],
+      { x: 0.6, y: 1.45, w: 7.3, h: 5.4, stack: true, title: 'Écarts par catégorie (nb)', names: ['Ouverts', 'Clôturés'], colors: [BR, GR] });
+    tx(s, pct(st.X.length - st.ecOuv, st.X.length) + ' %', { x: 8.33, y: 1.45, w: 4.4, h: 0.9, fontSize: 48, bold: true, color: st.ecOuv ? BR : GR });
+    tx(s, "taux de clôture des écarts · " + plural(st.ecOuv, 'écart') + ' encore ouvert' + (st.ecOuv > 1 ? 's' : ''), { x: 8.33, y: 2.35, w: 4.4, h: 0.6, fontSize: 13, color: MU });
+    const mr = st.rows.filter(r => r.ecarts).sort((a, b) => b.ecarts - a.ecarts).map(r => [r.m, r.ecarts, { text: r.ecOuv, o: r.ecOuv ? { color: BR, bold: true } : {} }]);
+    table(s, ['Machine / zone', 'Écarts', 'Ouverts'], mr, [2.4, 1.0, 1.0], { x: 8.33, y: 3.2, w: 4.4, fs: 11 });
+    paged('Détail des écarts de tournée', 'Écarts tournée', ['Date', 'Machine', 'Catégorie', 'Écart constaté', 'Action immédiate', 'Responsable', 'Échéance', 'Statut'],
+      [...st.X].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [fr(r.date), r.machine, r.categorie || '', trunc(r.description, 110), trunc(r.actionImm, 80), r.responsable || '', fr(r.echeance), st_(r)]),
+      [0.95, 1.45, 1.6, 2.9, 2.25, 1.15, 1.0, 1.03]);
+  }
+
+  /* open actions */
+  {
+    const ref = per.b < today() ? per.b : today();
+    const open = c.all.filter(r => isOpen(r) && r.type !== 'silane' && r.date <= per.b).sort(byDate);
+    const late = open.filter(r => dueOf(r) && dueOf(r) < ref).length;
+    const title = open.length ? plural(open.length, 'action') + ' encore ouverte' + (open.length > 1 ? 's' : '') + (late ? ', dont ' + late + ' en retard' : '') : 'Aucune action ouverte à la fin de la période';
+    if (!open.length) { const s = S(title, "Plan d'actions"); tx(s, 'Toutes les pannes, bons de travail, défauts, réclamations, essais et écarts saisis sont clôturés.', { x: 0.6, y: 1.5, w: 12, h: 0.5, fontSize: 16, color: GR, bold: true }); }
+    paged(title, "Plan d'actions", ['Ouvert le', 'Type', 'Machine', 'Sujet', 'Responsable', 'Échéance', 'Statut', 'Âge (j)'],
+      open.map(r => [fr(r.date), T[r.type].label, r.machine, trunc(subj(r), 140), trunc(r[T[r.type].resp], 40), { text: fr(dueOf(r)), o: dueOf(r) && dueOf(r) < ref ? { color: BR, bold: true } : {} }, { text: etatOf(r) || 'Ouvert', o: { color: r.statut === 'En cours' ? AMT : BR, bold: true } }, Math.max(0, daysBetween(r.date, ref))]),
+      [0.95, 1.1, 1.45, 4.05, 1.5, 1.0, 1.28, 1.0]);
+  }
+  return p;
+}
+
+/* rewrite a zip without folder entries: some cloud drives refuse office files that have them */
+async function zipNoDirs(JSZip, data, type) {
+  const src = await JSZip.loadAsync(data), out = new JSZip();
+  for (const f of Object.values(src.files)) if (!f.dir) out.file(f.name, await f.async('uint8array'), { createFolders: false });
+  return out.generateAsync({ type, compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+}
+
+/* ===== Excel (SheetJS) ===== */
+function buildXlsx(XLSX, recs, machines) {
+  const wb = XLSX.utils.book_new(), st = stats(recs, machines);
+  const syn = [['Machine / zone', 'Pannes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Déchet (kg)', 'Réclamations', 'Essais', 'Écarts', 'Écarts ouverts', 'Check-lists silane', 'Check-lists NC', 'Arrêts préventifs', 'Préventif (min)'],
+    ...st.rows.map(r => [r.m, r.pannes, r.arret, Math.round(r.mttr), r.nc, r.qnc, sum(st.N.filter(x => x.machine === r.m), 'dechet'), r.recl, r.essais, r.ecarts, r.ecOuv, r.sil, r.silNC, r.prev, r.prevMin])];
+  const ws0 = XLSX.utils.aoa_to_sheet(syn); ws0['!cols'] = syn[0].map((_, i) => ({ wch: i ? 13 : 22 }));
+  XLSX.utils.book_append_sheet(wb, ws0, 'Synthèse');
+  TORDER.forEach(t => {
+    const fs = allFields(t), rows = recs.filter(r => r.type === t).sort(byDate);
+    const aoa = [fs.map(f => f.l), ...rows.map(r => fs.map(f => {
+      const v = r[f.k];
+      if (v === undefined || v === null || v === '') return '';
+      return f.t === 'num' ? num(v) : f.t === 'date' ? fr(v) : f.t === 'photo' ? 'Oui' : String(v);
+    }))];
+    if (t === 'bon') { aoa[0].push('Nombre de réémissions'); rows.forEach((r, i) => aoa[i + 1].push(nReem(r))); }
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = aoa[0].map((_, i) => { const f = fs[i]; return { wch: !f ? 12 : f.t === 'area' ? 42 : f.k === 'machine' ? 20 : 14 }; });
+    XLSX.utils.book_append_sheet(wb, ws, T[t].plural.slice(0, 31));
+  });
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+}
+
+/* ===== sample data for testing reports (never saved) ===== */
+function sampleRecords(endDate, machines, plan, silane) {
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const ms = machines.length ? machines : DEF_MACHINES, lines = ms.filter(m => !/^ZONE/i.test(m)), out = [];
+  const mk = (type, date, o) => out.push(Object.assign({ id: 'ex' + out.length, type, date, poste: pick(POSTES), machine: pick(type === 'ecart' ? ms : lines), statut: rnd() < 0.7 ? 'Clôturé' : pick(['Ouvert', 'En cours']), sample: true }, o));
+  const txt = {
+    panne: [['Rupture courroie cabestan', 'Remplacement courroie'], ['Défaut variateur enrouleur', 'Reset + contrôle câblage'], ['Fuite huile réducteur', 'Changement joint'], ['Capteur diamètre hors service', 'Nettoyage + recalibrage'], ['Chauffe zone 3 en défaut', 'Remplacement collier chauffant']],
+    nc: [['Claquage au spark test', 'Recoupe zone défaut'], ['Diamètre hors tolérance au démarrage', 'Réglage filière'], ['Excentricité isolant', 'Centrage tête'], ['Grains en surface', 'Changement filtre']],
+    ecart: ['Opérateur sans lunettes de protection', 'Fiche autocontrôle non remplie', 'Vitesse ligne différente de la gamme', 'Fût de silane non fermé', 'Zone encombrée autour du dérouleur', 'Température zone 2 hors consigne']
+  };
+  for (let i = 0; i < 75; i++) {
+    const date = addD(endDate, -Math.floor(rnd() * 40)), x = rnd();
+    if (x < 0.32) { const [d, a] = pick(txt.panne); const deb = 6 + Math.floor(rnd() * 14); mk('panne', date, { nature: pick(T.panne.f[1].o.slice(0, 7)), organe: pick(['Cabestan', 'Enrouleur', 'Extrudeuse', 'Dérouleur', 'Bac de refroidissement']), description: d, action: a, debut: pad(deb) + ':00', fin: pad(deb + 1) + ':' + pad(Math.floor(rnd() * 59)), duree: 20 + Math.floor(rnd() * 160), intervenant: pick(['Équipe méca', 'Équipe élec']), bt: 'BT-' + (4100 + i), mes: rnd() < 0.85 ? 'Oui' : 'Non' }); }
+    else if (x < 0.55) { const [d, a] = pick(txt.nc); mk('nc', date, { of: 'OF' + (25000 + i), article: pick(['U-1000 R2V 3x2,5', 'H07V-U 1,5', 'XLPE 1x240']), defaut: pick(T.nc.f[3].o.slice(0, 7)), description: d, quantite: 20 + Math.floor(rnd() * 300), dechet: Math.floor(rnd() * 40), decision: pick(T.nc.f[8].o), action: a }); }
+    else if (x < 0.62) mk('recl', date, { origine: pick(T.recl.f[0].o), client: pick(['Client A', 'Poste câblage', 'Labo qualité']), ref: 'REC-' + (300 + i), description: pick(['Diamètre extérieur hors spécification', 'Marquage illisible', 'Longueur touret inférieure']), gravite: pick(T.recl.f[7].o), action: 'Analyse 5 pourquoi en cours', responsable: 'Agent technique', echeance: addD(date, 10) });
+    else if (x < 0.69) mk('essai', date, { ref: 'DE-' + (80 + i), demandeur: pick(['Méthodes', 'Qualité', 'Production']), objet: pick(T.essai.f[2].o), article: pick(['XLPE 1x150', 'PVC 3G2,5']), description: pick(['Nouvelle filière 4,2 mm', 'Matière fournisseur B', 'Vitesse +10 %']), resultat: pick(T.essai.f[5].o) });
+    else if (x < 0.86) mk('ecart', date, { heure: pad(7 + Math.floor(rnd() * 12)) + ':30', categorie: pick(T.ecart.f[1].o.slice(0, 9)), description: pick(txt.ecart), actionImm: 'Rappel à l’opérateur', responsable: 'Chef de ligne', echeance: addD(date, 3) });
+    else { const okk = rnd() < 0.75; mk('silane', date, { machine: pick(silane && silane.length ? silane : SILANE_MACHINES), checklist: pick(['Interne', 'Externe']), verificateur: 'Agent technique', resultat: okk ? 'Conforme' : 'Non conforme', pointsNC: okk ? '' : pick(['Dosage silane hors consigne', 'Fût entamé non identifié', 'Pompe de dosage à purger']), statut: okk ? 'Clôturé' : 'Ouvert' }); }
+  }
+  for (let x = addD(endDate, -40); x <= endDate; x = addD(x, 1)) {
+    const wd = (pd(x).getDay() + 6) % 7 + 1;
+    normPlan(plan).filter(p => p.d === wd).flatMap(p => p.one ? [{ m: p.ms[(wd + isoWeek(x).w) % p.ms.length] }] : p.ms.map(m => ({ m }))).forEach(p => {
+      const y = rnd(); if (y > 0.93) return;
+      const ok = y < 0.8, deb = 6 + Math.floor(rnd() * 3), ins = rnd() < 0.6;
+      mk('prev', x, ok ? { machine: p.m, arret: 'Oui', realise: 'Réalisé', debut: pad(deb) + ':00', fin: pad(deb + 3) + ':00', duree: 180, description: pick(['Graissage + contrôle courroies', 'Nettoyage tête et filières', 'Contrôle serrage électrique', 'Vidange réducteur']), anomalies: rnd() < 0.3 ? 'Roulement bruyant à remplacer' : '', intervenant: 'Maintenance', bt: 'OT-' + (700 + out.length), statut: 'Clôturé' }
+        : { machine: p.m, arret: 'Non', instruction: ins ? 'Oui' : 'Non', instructionTxt: ins ? 'Graissage manuel + surveillance température palier chaque 2 h' : '', raison: 'Commande urgente en cours', intervenant: 'Maintenance', bt: 'OT-' + (700 + out.length), statut: 'Ouvert' });
+    });
+  }
+  const travaux = ['Changer roulement cabestan', 'Reprendre fuite air dérouleur', 'Remplacer thermocouple zone 2', 'Contrôler capteur de diamètre', 'Changer courroie enrouleur', 'Réparer protection carter'];
+  for (let i = 0; i < 14; i++) {
+    const date = addD(endDate, -Math.floor(rnd() * 30)), y = rnd(), re = rnd() < 0.35, prevu = re ? addD(date, 1 + Math.floor(rnd() * 3)) : date;
+    const etat = y < 0.55 ? 'Soldé' : re ? 'Réémis' : y < 0.8 ? 'Émis' : 'En cours';
+    const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), nature: pick(T.bon.f[1].o.slice(0, 3)), priorite: pick(T.bon.f[2].o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
+      reemis: re ? fr(date) + ' : non réalisé (machine non disponible) – réémis pour le ' + fr(prevu) : '', intervenant: pick(['Équipe méca', 'Équipe élec']) };
+    if (etat === 'Soldé') { r.dateSolde = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
+    mk('bon', date, r); normalize(out[out.length - 1]);
+  }
+  return out;
+}
+
+/* machine base pasted from Excel (columns Zone, Agent technique, Machine). Rows with no agent (N/A) are skipped. */
+function parseBase(text) {
+  const rows = [], skipped = [], dup = [], bad = [], seen = new Map();
+  String(text || '').split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    let c = line.split('\t');
+    if (c.length < 3) c = line.split(/\s*[;|]\s*/);
+    c = c.map(x => x.replace(/\s+/g, ' ').trim());
+    if (c.length < 3) { bad.push(i + 1); return; }
+    const [z, a0, m] = [c[0].toUpperCase(), c[1], c.slice(2).join(' ').trim().toUpperCase()];
+    if (i === 0 && /^zone$/i.test(z) && /machine/i.test(m)) return;
+    if (!m || m.includes('/') || m.length > 60 || /^__.*__$/.test(m) || m === '.' || m === '..') { bad.push(i + 1); return; }
+    const a = /^(n\/?a|-|néant|aucun)?$/i.test(a0) ? '' : a0.toUpperCase();
+    if (!a) { if (!skipped.includes(m)) skipped.push(m); return; }
+    if (seen.has(m)) { const o = seen.get(m); if ((o.z !== z || o.a !== a) && !dup.includes(m)) dup.push(m); return; }
+    const r = { z, a, m }; seen.set(m, r); rows.push(r);
+  });
+  return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
+}
+
+if (typeof module !== 'undefined') module.exports = { parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

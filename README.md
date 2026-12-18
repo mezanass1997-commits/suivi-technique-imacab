@@ -1,1 +1,75 @@
-# suivi-technique-imacab
+# Suivi technique IMACAB
+
+Application web de suivi quotidien pour les agents techniques : pannes, bons de travail, arrêts préventifs, défauts NC, réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
+
+- Chaque agent se connecte avec **son identifiant et son mot de passe** et voit **seulement ses machines**.
+- L'**administrateur** voit toutes les machines, gère la base machines (Zone, Agent, Machine), les comptes, le planning préventif et les paramètres des rapports.
+- Marche sur PC et téléphone (Chrome). Sans réseau, les saisies restent sur l'appareil et partent quand la connexion revient.
+
+L'application est une page web statique (GitHub Pages). Les comptes et les données sont dans un projet **Firebase** gratuit (plan Spark, sans carte bancaire).
+
+---
+
+## 1. Mettre l'application en ligne (GitHub Pages)
+
+1. Sur GitHub, ouvre le dépôt > **Settings** > **Pages**.
+2. *Source* : **Deploy from a branch**. *Branch* : **main**, dossier **/ (root)**. **Save**.
+3. Après 1 à 2 minutes, l'adresse s'affiche : `https://<ton-compte>.github.io/suivi-technique-imacab/`.
+
+GitHub Pages gratuit demande un dépôt **public**. Le code ne contient ni noms d'agents ni données : elles sont dans Firebase, protégées par les règles de sécurité.
+
+Tant que Firebase n'est pas configuré, l'application propose un **mode démo** (données dans le navigateur, sur l'appareil).
+
+## 2. Créer le projet Firebase (une seule fois, environ 10 minutes)
+
+1. Va sur <https://console.firebase.google.com> avec un compte Google, **Créer un projet** (ex. `suivi-technique-imacab`). Google Analytics : pas nécessaire.
+2. **Authentication** > **Commencer** > onglet **Sign-in method** > **Adresse e-mail/Mot de passe** > Activer > Enregistrer.
+3. **Firestore Database** > **Créer une base de données** > mode **production** > emplacement en Europe (ex. `eur3` ou `europe-west1`).
+4. Dans Firestore, onglet **Règles** : efface tout, colle le contenu du fichier [`firestore.rules`](firestore.rules) de ce dépôt, puis **Publier**.
+5. Roue dentée > **Paramètres du projet** > en bas **Vos applications** > icône **Web `</>`** > nom `suivi-technique` > **Enregistrer l'application**. Firebase affiche un bloc `firebaseConfig` : copie les valeurs dans [`js/config.js`](js/config.js) (ou envoie-les pour qu'elles soient mises dans le dépôt). Ces valeurs ne sont pas secrètes : la sécurité vient des règles de l'étape 4.
+
+## 3. Première connexion
+
+1. Ouvre l'adresse de l'application. L'écran **Première installation** demande ton nom (comme dans la base, ex. `A.NOM`), un identifiant et un mot de passe : c'est le compte **administrateur**.
+2. **Paramètres** > **Base machines** : copie le tableau depuis Excel (colonnes Zone, Agent technique, Machine), colle-le, **Enregistrer la base machines**. Les lignes sans agent (N/A) sont ignorées.
+3. **Paramètres** > **Comptes des agents** : pour chaque agent, son nom (comme dans la base), un identifiant (ex. `a.nom`) et un mot de passe. Ses machines viennent de la base. Donne-lui son identifiant et son mot de passe ; il peut le changer dans **Mon compte**.
+4. **Paramètres de la zone** : entête des rapports, logo, machines avec check-lists silane, intervenants maintenance, planning des arrêts préventifs.
+
+L'administrateur choisit en haut ce qu'il regarde : ses machines, toutes les machines, un agent ou une zone. Le rapport PowerPoint suit ce choix.
+
+## 4. Reprendre les anciennes saisies
+
+Dans l'ancienne version, **Paramètres** > **Télécharger une sauvegarde (.json)**. Dans cette application, **Paramètres** > **Importer une sauvegarde**. Les anciens noms `MONOSIL1`, `DRUM TWISTER 1` et `DRUM TWISTER 2` deviennent `MONOSIL`, `DR TWISTER` et `DR TWISTER 2`. Les photos ne sont pas dans la sauvegarde.
+
+## 5. Mot de passe oublié
+
+Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Dans la console Firebase > **Authentication** > **Users**, supprime l'utilisateur, puis recrée le compte dans l'application avec le même identifiant. Ses saisies restent (elles sont rangées par machine).
+
+Pour bloquer un agent : **Comptes des agents** > **Modifier** > décoche **Compte actif**.
+
+## 6. Données, limites et coût
+
+- Données : projet Firebase (Google Cloud), emplacement choisi à l'étape 2.3. Vérifie avec le service informatique d'IMACAB que ces données peuvent y être stockées.
+- Plan gratuit Spark : 1 Go de base, 50 000 lectures et 20 000 écritures par jour. Les saisies sont rangées par machine et par mois (une lecture par machine et par mois), donc une équipe de quelques agents reste loin des limites. Les photos des bons sont réduites (environ 100 à 300 Ko) et rangées dans la base.
+- Sauvegarde : **Paramètres** > **Télécharger une sauvegarde (.json)** de temps en temps.
+
+## Organisation du code
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | page, styles, écrans |
+| `js/config.js` | configuration Firebase du projet |
+| `js/core.js` | types de saisies, dates, statistiques, PowerPoint et Excel (sans page web, testable avec Node) |
+| `js/app.js` | écrans, connexion, comptes, base machines, synchronisation Firebase |
+| `firestore.rules` | règles de sécurité Firestore (qui voit quelle machine) |
+| `vendor/` | bibliothèques : Firebase (Apache-2.0), PptxGenJS (MIT), SheetJS (Apache-2.0) |
+| `tools/` | reconstruire `vendor/firebase.js` : `cd tools && npm install && npm run build:firebase` |
+
+Données Firestore :
+
+- `config/setup` : propriétaire de l'installation ; `config/settings` : paramètres de la zone ; `config/base` : base machines.
+- `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), actif, machines.
+- `machines/<machine>/months/<AAAA-MM>` : `{ r: { <id>: saisie } }`.
+- `photos/<id>` : photo d'un bon (image JPEG en texte), avec la machine.
+
+Les identifiants sont transformés en adresse `identifiant@suivi-imacab.example.com` pour Firebase (domaine réservé, aucun e-mail n'est envoyé).

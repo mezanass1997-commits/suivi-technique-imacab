@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi technique IMACAB</title>
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1f5f9,#0b1220);--pn:light-dark(#fff,#0f172a);--ink:light-dark(#0f172a,#e2e8f0);--mu:light-dark(#64748b,#94a3b8);--ln:light-dark(#cbd5e1,#1e293b);--acc:light-dark(#1d64c9,#2b7de9);--acc-t:light-dark(#1a50a3,#7fb2f5);--acc-l:light-dark(#eef6ff,#13233f);--br:light-dark(#dc2626,#f87171);--ok:light-dark(#16a34a,#4ade80);--am:light-dark(#b45309,#fbbf24);--so:light-dark(#f8fafc,#111a2e);--nv:#2e2a86;--top:#0f172a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,Roboto,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+.in{max-width:1240px;margin:0 auto;padding:0 16px}
+.top{background:var(--top);color:#f1ece6}
+.hd{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;padding-top:22px;padding-bottom:12px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0;font-weight:800;letter-spacing:-.01em}
+.brand{display:flex;align-items:center;gap:16px}.brand img{flex:none;height:56px;width:auto;max-width:170px;background:#fff;border-radius:10px;padding:6px 10px;object-fit:contain}
+.st.e{color:var(--am)}
+.hd p{margin:6px 0 0;color:#bdb5ab;font-size:15px}
+.mode{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#d9d2c9;padding:6px 0}
+.mode i{width:10px;height:10px;border-radius:50%;background:#8c847a}
+.mode[data-m=db] i{background:#6cc08f}.mode[data-m=local] i{background:#e0b04a}.mode[data-m=off] i{background:#f87171}
+.tabs{display:flex;gap:2px;overflow-x:auto}
+.tabs a{flex:none;color:#cfc7bd;text-decoration:none;padding:12px 14px 10px;border-bottom:3px solid transparent;font-weight:600;font-size:16px}
+.tabs a:hover{color:#fff}.tabs a[aria-current=page]{color:#fff;border-color:#2b7de9}
+.tabs a:focus-visible{outline:2px solid #2b7de9;outline-offset:-2px}
+main{padding:20px 0 60px}
+.note{background:var(--br);color:#fff;padding:10px 16px;font-weight:600}
+.note:empty{display:none}
+.grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:20px;box-shadow:0 1px 2px rgb(15 23 42/.06)}
+h2{font-size:24px;line-height:1.15;margin:0 0 14px}
+h3{font-size:18px;margin:26px 0 10px}
+.mut{color:var(--mu)}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:18px}
+.types button{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left}
+.types i{flex:none;width:12px;height:12px;border-radius:3px}
+.types button[aria-pressed=true]{background:var(--acc-l);color:var(--acc-t);border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+button,.btn{font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:8px 16px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:disabled{opacity:.55;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{background:var(--acc-t);border-color:var(--acc-t)}
+button.danger{color:var(--br);border-color:var(--br)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
+.full{grid-column:1/-1}
+label,legend{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
+.rq{color:var(--br)}
+input,select,textarea{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--pn);color:var(--ink)}
+textarea{resize:vertical;min-height:72px}
+[aria-invalid=true]{border-color:var(--br);box-shadow:0 0 0 1px var(--br)}
+fieldset{border:0;padding:0;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips legend{width:100%;float:left;margin-bottom:6px}
+.chip{position:relative;margin:0;font-size:15px;font-weight:600}
+.chip input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.chip span{display:flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--ln);border-radius:999px;background:var(--so);cursor:pointer}
+.chip input:checked+span{background:var(--acc);color:#fff;border-color:var(--acc)}
+.chips[aria-invalid=true] .chip span{border-color:var(--br)}
+.chips .other{flex:1 1 220px;width:auto}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.err{color:var(--br);font-weight:600;margin:12px 0 0}
+.err:empty{display:none}
+.item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;font-weight:400;margin-bottom:8px;padding:10px 12px;align-items:center}
+.item .it{grid-column:1/-1;color:var(--mu);font-size:15px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:3px;background:color-mix(in srgb,var(--c) 16%,transparent);color:light-dark(var(--c),color-mix(in srgb,var(--c) 45%,white));white-space:nowrap}
+.st{font-size:14px;font-weight:700;white-space:nowrap}.st.o{color:var(--br)}.st.c{color:var(--ok)}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;background:var(--pn)}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--ln);vertical-align:top}
+th{font-size:14px;background:var(--nv);color:#fff;font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.ra{white-space:nowrap;text-align:right}
+td.ra button{min-height:38px;padding:4px 10px;font-size:14px}
+tr.tot td{font-weight:700;background:var(--so)}
+td a{color:var(--ink);text-decoration-color:var(--mu);text-underline-offset:3px}
+table.wide{min-width:960px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--pn);border:1px solid var(--ln);border-left:4px solid var(--nv);border-radius:10px;padding:14px 16px}
+.kpi b{display:block;font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{display:block;color:var(--mu);font-size:14px;margin-top:4px}
+.kpi.hot{border-left-color:var(--br)}.kpi.hot b{color:var(--br)}
+.find{font-size:clamp(22px,3vw,30px);line-height:1.15;margin:0 0 16px}
+.bar{display:flex;align-items:center;gap:8px}
+.bar i{display:block;height:12px;background:var(--acc);border-radius:3px}
+.bar span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pv{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;margin-bottom:8px;background:var(--so);border-radius:8px}
+#dayPrev h3{margin-top:0}#dayPrev:not(:empty){margin-bottom:22px}
+#p_plan td{vertical-align:middle;padding:8px 10px}#p_plan .chips select{width:auto;min-height:36px;padding:4px 8px;font-size:14px}#p_plan .chip span{min-height:36px;padding:4px 10px;font-size:14px}#p_plan select{min-width:170px}
+.plan{margin:0;padding-left:22px}.plan li{margin:4px 0}
+.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:14px 0}
+.counts div{background:var(--so);border-radius:8px;padding:10px 12px}
+.counts b{display:block;font-size:24px}
+.counts span{font-size:13px;color:var(--mu)}
+.check{display:flex;align-items:center;gap:10px;font-weight:500;font-size:15px;margin:10px 0}
+.check input{width:22px;height:22px;min-height:0}
+.stackv>*+*{margin-top:14px}
+.msg{font-weight:600;min-height:1.5em;margin:12px 0 0}
+.msg.bad{color:var(--br)}
+.file{display:inline-flex;align-items:center;border:1px solid var(--ln);border-radius:8px;min-height:44px;padding:8px 16px;font-weight:600;cursor:pointer;background:var(--pn)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--pn);padding:12px 18px;border-radius:6px;font-weight:600;max-width:calc(100vw - 32px);z-index:9;box-shadow:0 6px 24px rgb(0 0 0/.25)}
+.toast.bad{background:var(--br);color:#fff}
+.toast[hidden]{display:none}
+dialog{border:1px solid var(--ln);border-radius:8px;background:var(--pn);color:var(--ink);padding:22px;max-width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.small{font-size:14px}
+.lbl{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
+dialog.wide{max-width:min(600px,calc(100vw - 32px));width:100%}
+#dlgP img{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px}
+.phw{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#p_logo_img{width:auto;max-width:240px;height:84px;object-fit:contain;background:#fff;padding:6px 10px;cursor:default}
+.phw img{width:120px;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--ln);cursor:zoom-in}
+.thumb{padding:0;min-height:0;border:0;background:none}.thumb img{display:block;width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--ln)}
+.kpis+.filters{margin-top:16px}span.late{color:var(--br);font-weight:700}
+.rb{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+#iv td.ra .rb,#jt td.ra .rb{min-width:205px}.thumb{margin-top:6px}
+.rb button{min-height:38px;padding:4px 10px;font-size:14px}
+td.late{color:var(--br);font-weight:700}
+.kpi.warn{border-left-color:#f59e0b}.kpi.warn b{color:var(--am)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mu);font-size:13px}.stack td:empty{display:none}.stack td[colspan]{padding-inline-start:0}.stack td[colspan]::before{display:none}.stack td.ra{text-align:start}.stack .rb{justify-content:flex-start;min-width:0!important}.panel{padding:16px}}
+
+.who{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 14px}
+.user{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:#e2e8f0}
+.user b{color:#fff}.user select{min-height:36px;padding:4px 8px;font-size:14px;max-width:260px;background:#1e293b;color:#fff;border-color:#334155}
+.user button{min-height:36px;padding:4px 12px;font-size:14px;background:transparent;color:#e2e8f0;border-color:#475569}
+.user button:hover{background:#1e293b}
+body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){display:none}
+#v-auth{display:flex;justify-content:center}#v-auth[hidden]{display:none}
+.authp{width:100%;max-width:440px;display:flex;flex-direction:column;gap:14px}
+.authp img.alogo{width:220px;max-width:70%;height:auto;align-self:center;margin:4px 0 6px}
+.authp form{display:flex;flex-direction:column;gap:12px}.authp form[hidden]{display:none}
+.authp .acts{margin-top:4px}
+#u_t td,#u_t th{white-space:normal}#u_t .ms{font-size:13px;color:var(--mu)}
+.bsum{font-size:14px}.bsum ul{margin:6px 0 0;padding-left:20px}
+.ok{color:var(--ok)}.warnt{color:var(--am)}
+.pv-ro{margin:0;padding-left:20px}
+@media(max-width:600px){.hd p{display:none}.brand img{height:46px}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body class="noauth">
+<header class="top">
+  <div class="in hd">
+    <div class="brand"><img id="hdLogo" src="img/logo.png" alt="IMACAB Suivi technique"><div><h1>Suivi technique</h1><p>Pannes · bons de travail · arrêts préventifs · défauts NC · réclamations · essais · écarts de tournée · check-lists silane</p></div></div>
+    <div class="who">
+      <span class="mode" id="mode" data-m="wait" role="status"><i></i><span id="modeT">Chargement…</span></span>
+      <div class="user" id="user"><span id="userT"></span><select id="scope" aria-label="Machines affichées" hidden></select><button type="button" id="logout">Déconnexion</button></div>
+    </div>
+  </div>
+  <nav class="in tabs" id="tabs" aria-label="Sections">
+    <a href="#saisie">Saisie</a><a href="#interventions">Interventions</a><a href="#journal">Journal</a><a href="#tableau">Tableau de bord</a><a href="#rapports">Rapports PPT</a><a href="#parametres">Paramètres</a>
+  </nav>
+</header>
+<div class="note" id="note" role="alert"></div>
+<main>
+  <section id="v-auth" class="in" hidden>
+    <div class="panel authp">
+      <img class="alogo" src="img/logo.png" alt="IMACAB Suivi technique">
+      <form id="lf" novalidate hidden>
+        <h2>Connexion</h2>
+        <div><label for="l_id">Identifiant</label><input id="l_id" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
+        <div><label for="l_pw">Mot de passe</label><input id="l_pw" type="password" autocomplete="current-password"></div>
+        <div class="acts"><button type="submit" class="pri" id="l_go">Se connecter</button></div>
+        <p class="mut small">Mot de passe oublié : demande à l'administrateur de l'application.</p>
+      </form>
+      <form id="sf" novalidate hidden>
+        <h2>Première installation</h2>
+        <p class="mut">Crée le compte administrateur. Il gère la base des machines et les comptes des agents. Ensuite chaque agent se connecte avec son identifiant et voit seulement ses machines.</p>
+        <div><label for="s_nom">Ton nom, comme dans la base machines</label><input id="s_nom" placeholder="ex : A.NOM" autocapitalize="characters"></div>
+        <div><label for="s_id">Identifiant</label><input id="s_id" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
+        <div><label for="s_pw">Mot de passe (6 caractères minimum)</label><input id="s_pw" type="password" autocomplete="new-password"></div>
+        <div><label for="s_pw2">Confirme le mot de passe</label><input id="s_pw2" type="password" autocomplete="new-password"></div>
+        <div class="acts"><button type="submit" class="pri" id="s_go">Créer le compte administrateur</button></div>
+      </form>
+      <div id="cfgBox" class="stackv" hidden>
+        <h2>Application pas encore reliée à Firebase</h2>
+        <p>La connexion par identifiant et la base partagée entre agents marchent quand le projet Firebase est créé et que sa configuration est mise dans <code>js/config.js</code> (voir le guide README du dépôt).</p>
+        <p class="mut">En attendant, le mode démo marche sans compte : les saisies restent dans ce navigateur, sur cet appareil.</p>
+        <div class="acts"><button type="button" class="pri" id="demoGo">Ouvrir en mode démo</button></div>
+      </div>
+      <div id="npBox" class="stackv" hidden>
+        <p id="npT"></p>
+        <div class="acts"><button type="button" id="npOut">Se déconnecter</button></div>
+      </div>
+      <p class="err" id="authErr" role="alert"></p>
+    </div>
+  </section>
+  <section id="v-saisie" class="in grid2">
+    <div class="panel">
+      <h2 id="fhead">Nouvelle saisie</h2>
+      <div class="types" id="types" role="group" aria-label="Type de saisie"></div>
+      <form id="f" novalidate>
+        <div class="fields" id="fields"></div>
+        <p class="err" id="ferr"></p>
+        <div class="acts">
+          <button type="submit" class="pri" id="fsave">Enregistrer</button>
+          <button type="button" id="fcancel" hidden>Annuler la modification</button>
+          <button type="button" id="fdel" class="danger" hidden>Supprimer</button>
+        </div>
+      </form>
+    </div>
+    <aside class="panel">
+      <div id="dayPrev"></div>
+      <h2>Saisies du <span id="dayLbl">jour</span></h2>
+      <div id="dayList"></div>
+    </aside>
+  </section>
+
+  <section id="v-interventions" class="in" hidden>
+    <h2>Interventions en cours</h2>
+    <p class="mut">Bons de travail non soldés, pannes non clôturées et préventifs non faits. Les plus anciens d'abord.</p>
+    <div class="kpis" id="iv_k"></div>
+    <div class="filters iv">
+      <div><label for="iv_t">Type</label><select id="iv_t"><option value="">Tous</option><option value="bon">Bons de travail</option><option value="panne">Pannes</option><option value="prev">Arrêts préventifs</option></select></div>
+      <div><label for="iv_m">Machine / zone</label><select id="iv_m"></select></div>
+    </div>
+    <table id="iv" class="stack"><thead><tr><th>Type · N° BT</th><th>Machine</th><th>Travaux / objet</th><th>Émis le</th><th class="n">Âge (j)</th><th>Intervenant</th><th>État</th><th></th></tr></thead><tbody></tbody></table>
+    <h3>Soldés et clôturés ces 14 derniers jours</h3>
+    <table id="ivs" class="stack"><thead><tr><th>Clôturé le</th><th>Type · N° BT</th><th>Machine</th><th>Travaux / objet</th><th>Action réalisée</th><th>Intervenant</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="v-journal" class="in" hidden>
+    <h2>Journal des saisies</h2>
+    <div class="filters">
+      <div><label for="j_from">Du</label><input type="date" id="j_from"></div>
+      <div><label for="j_to">Au</label><input type="date" id="j_to"></div>
+      <div><label for="j_type">Type</label><select id="j_type"></select></div>
+      <div><label for="j_mach">Machine / zone</label><select id="j_mach"></select></div>
+      <div><label for="j_stat">Statut</label><select id="j_stat"><option value="">Tous</option><option value="open">Ouverts / en cours</option><option value="closed">Clôturés</option></select></div>
+      <div><label for="j_q">Rechercher</label><input type="search" id="j_q" placeholder="OF, article, BT, mot…"></div>
+    </div>
+    <p class="mut" id="j_count"></p>
+    <table id="jt" class="stack"><thead><tr><th>Date</th><th>Type</th><th>Machine</th><th>Description</th><th class="n">Durée / qté</th><th>Statut</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="v-tableau" class="in" hidden>
+    <div class="seg" id="tb_per" role="group" aria-label="Période">
+      <button type="button" data-p="w">Cette semaine</button><button type="button" data-p="pw">Semaine dernière</button><button type="button" data-p="m">Ce mois</button>
+    </div>
+    <p class="mut small" id="tb_lab"></p>
+    <h2 class="find" id="tb_find"></h2>
+    <div class="kpis" id="tb_k"></div>
+    <h3>Par machine / zone</h3>
+    <div class="scroll"><table id="tb_m" class="wide"><thead><tr><th>Machine / zone</th><th>Temps d'arrêt</th><th class="n">Pannes</th><th class="n">MTTR</th><th class="n">Défauts NC</th><th class="n">Qté NC (m)</th><th class="n">Réclam.</th><th class="n">Essais</th><th class="n">Écarts (ouv.)</th><th class="n">Check silane</th><th class="n">Préventif</th></tr></thead><tbody></tbody></table></div>
+    <h3 id="tb_oh">Actions ouvertes</h3>
+    <table id="tb_o" class="stack"><thead><tr><th>Ouvert le</th><th>Type</th><th>Machine</th><th>Sujet</th><th>Responsable</th><th>Échéance</th><th class="n">Âge (j)</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="v-rapports" class="in grid2" hidden>
+    <div class="panel stackv">
+      <h2>Rapport PowerPoint</h2>
+      <div class="seg" id="r_kind" role="group" aria-label="Type de rapport"><button type="button" data-k="hebdo">Hebdomadaire</button><button type="button" data-k="mensuel">Mensuel</button></div>
+      <div><label for="r_per">Période</label><select id="r_per"></select></div>
+      <label class="check"><input type="checkbox" id="r_sample"> Tester avec des données d'exemple (rien n'est enregistré)</label>
+      <div class="counts" id="r_counts"></div>
+      <div class="acts"><button type="button" class="pri" id="r_ppt">Générer le PowerPoint</button><button type="button" id="r_xls">Exporter Excel de la période</button></div>
+      <p class="msg" id="r_msg" role="status"></p>
+    </div>
+    <aside class="panel">
+      <h2>Contenu du rapport</h2>
+      <ol class="plan" id="r_plan"></ol>
+      <p class="mut small">Les graphiques sont des graphiques PowerPoint modifiables. Les sections sans saisie sont sautées.</p>
+    </aside>
+  </section>
+
+  <section id="v-parametres" class="in grid2" hidden>
+    <div class="stackv">
+      <div class="panel stackv" id="pa_compte">
+        <h2>Mon compte</h2>
+        <div id="me_info"></div>
+        <form id="pwf" class="stackv" novalidate>
+          <h3>Changer mon mot de passe</h3>
+          <div><label for="pw_old">Mot de passe actuel</label><input id="pw_old" type="password" autocomplete="current-password"></div>
+          <div><label for="pw_new">Nouveau mot de passe (6 caractères minimum)</label><input id="pw_new" type="password" autocomplete="new-password"></div>
+          <div><label for="pw_new2">Confirme le nouveau mot de passe</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
+          <div class="acts"><button type="submit" id="pw_go">Changer le mot de passe</button></div>
+          <p class="msg" id="pw_msg" role="status"></p>
+        </form>
+      </div>
+      <div class="panel stackv" id="pa_zone">
+        <h2>Paramètres de la zone</h2>
+        <div id="pa_agent"><label for="p_agent">Nom de l'agent technique (couverture du rapport)</label><input id="p_agent" autocomplete="name"></div>
+        <div><label for="p_ent">Entête des rapports</label><input id="p_ent"></div>
+        <div><span class="lbl">Logo des rapports et de l'application</span>
+          <div class="phw"><img id="p_logo_img" alt="Logo actuel"><label class="file">Changer le logo (PNG ou JPEG)<input type="file" id="p_logo_in" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="p_logo_rm" hidden>Revenir au logo IMACAB</button></div>
+          <p class="mut small" id="p_logo_msg">Il apparaît en haut à droite de chaque slide, sur la page de garde et dans l'entête de l'application.</p></div>
+        <div id="pa_mach"><label for="p_mach">Machines et zones, une par ligne</label><textarea id="p_mach" rows="8"></textarea>
+          <p class="mut small">Les anciennes saisies gardent le nom de machine utilisé au moment de la saisie.</p></div>
+        <div><span class="lbl">Machines avec check-lists silane</span><div class="chips" id="p_sil" role="group" aria-label="Machines avec check-lists silane"></div></div>
+        <div><label for="p_interv">Intervenants maintenance, un par ligne</label><textarea id="p_interv" rows="6" placeholder="ex : Ahmed – électricien&#10;Youssef – mécanicien&#10;Sous-traitant X"></textarea>
+          <p class="mut small">Ils apparaissent en boutons dans les pannes et les arrêts préventifs. Tu peux en cocher plusieurs.</p></div>
+        <div><h3>Planning des arrêts préventifs</h3>
+          <p class="mut small">Coche les machines arrêtées chaque jour. « Une seule, au choix » : une seule de ces machines s'arrête ce jour-là (ex. lundi MONOSIL ou MONOSIL2, mardi l'autre).</p>
+          <div class="scroll"><table id="p_plan"><thead><tr><th>Jour</th><th>Machines arrêtées</th><th>Règle</th></tr></thead><tbody></tbody></table></div></div>
+        <div class="acts"><button type="button" class="pri" id="p_save">Enregistrer les paramètres</button></div>
+      </div>
+      <div class="panel stackv" id="pa_base">
+        <h2>Base machines</h2>
+        <p class="mut small">Copie le tableau depuis Excel (colonnes Zone, Agent technique, Machine) et colle-le ici. Chaque agent voit seulement les machines de sa ligne. Les lignes sans agent (N/A) sont ignorées.</p>
+        <textarea id="p_base" rows="10" spellcheck="false" placeholder="Zone&#9;Agent Technique&#9;Machine&#10;THS&#9;NOM.AGENT&#9;MONOSIL"></textarea>
+        <div class="bsum" id="p_base_sum"></div>
+        <div class="acts"><button type="button" class="pri" id="p_base_save">Enregistrer la base machines</button></div>
+        <p class="msg" id="p_base_msg" role="status"></p>
+      </div>
+      <div class="panel stackv" id="pa_users">
+        <h2>Comptes des agents</h2>
+        <div class="scroll"><table id="u_t"><thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Machines</th><th>État</th><th></th></tr></thead><tbody></tbody></table></div>
+        <form id="uf" class="stackv" novalidate>
+          <h3>Nouveau compte</h3>
+          <div class="fields">
+            <div><label for="u_nom">Nom de l'agent (comme dans la base)</label><input id="u_nom" list="agents" autocapitalize="characters" placeholder="ex : A.NOM"></div>
+            <div><label for="u_login">Identifiant</label><input id="u_login" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
+            <div><label for="u_pw">Mot de passe (6 caractères minimum)</label><input id="u_pw" type="text" autocomplete="off" spellcheck="false"></div>
+            <div><label for="u_role">Rôle</label><select id="u_role"><option value="agent">Agent technique</option><option value="admin">Administrateur</option></select></div>
+          </div>
+          <p class="mut small" id="u_ms"></p>
+          <div class="acts"><button type="submit" class="pri" id="u_go">Créer le compte</button></div>
+          <p class="msg" id="u_msg" role="status"></p>
+        </form>
+        <p class="mut small">Donne à chaque agent son identifiant et son mot de passe ; il peut le changer dans « Mon compte ». Mot de passe oublié : dans la console Firebase, Authentication, supprime l'utilisateur, puis recrée le compte ici avec le même identifiant.</p>
+      </div>
+    </div>
+    <div class="panel stackv">
+      <h2>Données et sauvegarde</h2>
+      <p id="p_info"></p>
+      <div class="acts"><button type="button" id="b_json">Télécharger une sauvegarde (.json)</button>
+        <label class="file" id="b_imp_l">Importer une sauvegarde<input type="file" id="b_imp" accept=".json,application/json"></label></div>
+      <p class="mut small">L'import ajoute les saisies manquantes et garde la version la plus récente de chaque saisie. Rien n'est effacé. Les anciens noms MONOSIL1, DRUM TWISTER 1 et DRUM TWISTER 2 deviennent MONOSIL, DR TWISTER et DR TWISTER 2. Les photos ne sont pas dans la sauvegarde .json.</p>
+      <p class="msg" id="b_msg" role="status"></p>
+    </div>
+  </section>
+</main>
+<dialog id="dlg"><p id="dlgT"></p><div class="acts"><button type="button" class="danger" id="dlgOk">Supprimer</button><button type="button" id="dlgNo">Annuler</button></div></dialog>
+<dialog id="dlg2" class="wide" aria-labelledby="d2h"><form id="d2f" novalidate><h2 id="d2h"></h2><p id="d2p" class="mut small"></p><div class="fields" id="d2fields"></div><p class="err" id="d2err"></p>
+  <div class="acts"><button type="submit" class="pri" id="d2ok">Enregistrer</button><button type="button" id="d2no">Annuler</button></div></form></dialog>
+<dialog id="dlgP" class="wide" aria-label="Photo"><img id="dlgPimg" alt=""><div class="acts"><button type="button" id="dlgPno">Fermer</button></div></dialog>
+<dialog id="dlgU" aria-labelledby="duh"><form id="duf" class="stackv" novalidate><h2 id="duh">Modifier le compte</h2><p id="dup" class="mut small"></p>
+  <div><label for="du_nom">Nom de l'agent (comme dans la base)</label><input id="du_nom" list="agents" autocapitalize="characters"></div>
+  <div><label for="du_role">Rôle</label><select id="du_role"><option value="agent">Agent technique</option><option value="admin">Administrateur</option></select></div>
+  <label class="check"><input type="checkbox" id="du_on"> Compte actif (peut se connecter)</label>
+  <p class="mut small" id="du_ms"></p><p class="err" id="duerr"></p>
+  <div class="acts"><button type="submit" class="pri" id="duok">Enregistrer</button><button type="button" id="duno">Annuler</button></div></form></dialog>
+<datalist id="raisons"><option>Machine non disponible (production)</option><option>Pièce de rechange manquante</option><option>Intervenant non disponible</option><option>Manque de temps</option><option>Attente sous-traitant</option></datalist>
+<datalist id="agents"></datalist>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="js/config.js"></script>
+<script src="vendor/firebase.js"></script>
+<script src="js/core.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

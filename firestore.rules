@@ -1,0 +1,57 @@
+rules_version = '2';
+// Règles de sécurité Firestore de « Suivi technique IMACAB ».
+// À coller dans la console Firebase : Firestore Database > Règles > Publier.
+// - chaque agent lit et écrit seulement les machines de son compte ;
+// - l'administrateur voit tout, gère la base machines, les paramètres et les comptes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function prof() { return get(profPath()).data; }
+    function active() { return signedIn() && exists(profPath()) && prof().get('actif', true) == true; }
+    function admin() { return active() && prof().get('role', '') == 'admin'; }
+    function mine(m) { return active() && (prof().get('role', '') == 'admin' || m in prof().get('machines', [])); }
+    function setupPath() { return /databases/$(database)/documents/config/setup; }
+
+    // Première installation : le premier compte devient administrateur (une seule fois).
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['owner', 'at'])
+        && request.resource.data.owner == request.auth.uid
+        && getAfter(profPath()).data.role == 'admin';
+    }
+
+    // Paramètres de la zone et base machines (Zone, Agent, Machine).
+    match /config/{name} {
+      allow read: if active();
+      allow write: if admin() && name in ['settings', 'base'];
+    }
+
+    // Comptes : nom, identifiant, rôle, machines.
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if admin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.role == 'admin'
+            && !exists(setupPath())
+            && getAfter(setupPath()).data.owner == uid);
+      allow update, delete: if admin();
+    }
+
+    // Saisies : un document par machine et par mois.
+    match /machines/{m}/months/{ym} {
+      allow read: if mine(m);
+      allow write: if ym.matches('^[0-9]{4}-[0-9]{2}$') && mine(m);
+    }
+
+    // Photos des bons de travail.
+    match /photos/{pid} {
+      allow read, delete: if resource != null && mine(resource.data.m);
+      allow create: if mine(request.resource.data.m)
+        && request.resource.data.d is string
+        && request.resource.data.d.size() < 1000000;
+    }
+  }
+}

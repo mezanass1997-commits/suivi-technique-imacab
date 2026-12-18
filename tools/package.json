@@ -1,0 +1,7 @@
+{
+  "name": "suivi-technique-imacab-tools",
+  "private": true,
+  "description": "Outils pour reconstruire vendor/firebase.js (pas utilisé par l'application elle-même)",
+  "scripts": { "build:firebase": "esbuild firebase-entry.js --bundle --minify --format=iife --legal-comments=none --outfile=../vendor/firebase.js" },
+  "devDependencies": { "esbuild": "0.28.2", "firebase": "13.5.1" }
+}
