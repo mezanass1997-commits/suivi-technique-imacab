@@ -28,7 +28,7 @@ const recs = new Map();
 let mode = 'wait', exportRows = [];
 /* signed-in agent and machine base (Firebase mode) */
 let fb = null, ME = null, BASE = [], USERS = [], SC = { ms: [], agent: '', zones: [] }, scopeSet = new Set();
-const ui = { view: 'saisie', type: 'panne', edit: null, tb: 'w', rk: 'hebdo', rp: '', sample: false, iv: { t: '', m: '' }, scope: '',
+const ui = { view: 'saisie', type: 'bon', edit: null, tb: 'w', rk: 'hebdo', rp: '', sample: false, iv: { t: '', m: '' }, scope: '',
   jf: { from: addD(today(), -30), to: today(), type: '', mach: '', stat: '', q: '' } };
 const LOCAL = () => mode === 'local';
 const isAdmin = () => LOCAL() || !!(ME && ME.role === 'admin');
@@ -62,7 +62,7 @@ const typesNow = () => TORDER.filter(t => t !== 'silane' || S.machines.some(m =>
 const planFor = ms => normPlan(S.plan).map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
 const tag = t => `<span class="tag" style="--c:${T[t].color}">${esc(T[t].label)}</span>`;
 const stat = r => `<span class="st ${!isOpen(r) ? 'c' : r.statut === 'En cours' ? 'e' : 'o'}">${esc(etatOf(r) || (isOpen(r) ? 'Ouvert' : ''))}</span>`;
-const qty = r => (r.type === 'panne' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : r.type === 'bon' && nReem(r) ? 'réémis ' + nReem(r) + '×' : '';
+const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'réémis ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
 const closeLbl = r => r.type === 'bon' ? 'Solder' : 'Clôturer';
 const iso = () => new Date().toISOString();
 
@@ -156,7 +156,7 @@ const lsSave = () => {
   catch (e) { throw new Error('stockage du navigateur plein ou bloqué'); }
 };
 function startLocal() {
-  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); S.silane = Array.isArray(d.settings.silane) ? cleanList(d.settings.silane) : SILANE_MACHINES.slice(); } (d.records || []).forEach(r => recs.set(r.id, r)); } }
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); S.silane = Array.isArray(d.settings.silane) ? cleanList(d.settings.silane) : SILANE_MACHINES.slice(); } (d.records || []).forEach(r => recs.set(r.id, normalize(r))); } }
   catch (e) { note("Le stockage du navigateur n'est pas accessible : les saisies ne seront pas gardées."); }
   ME = null; setMode('local');
   try { localStorage.setItem('suiviTechnique.demoOn', '1'); } catch (e) { /* private mode */ }
@@ -301,7 +301,7 @@ function syncSubs() {
       if (ch.type === 'removed') { before.forEach(drop); docIds.delete(k); continue; }
       const R = ch.doc.data().r || {}, now = new Set(Object.keys(R));
       before.forEach(id => { if (!now.has(id)) drop(id); });
-      now.forEach(id => { const r = R[id]; if (r && r.type && T[r.type] && r.date) recs.set(id, Object.assign({}, r, { id, machine: m })); });
+      now.forEach(id => { const r = R[id] && normalize(Object.assign({}, R[id])); if (r && r.type && T[r.type] && r.date) recs.set(id, Object.assign({}, r, { id, machine: m })); });
       docIds.set(k, now);
     }
     if (!snap.metadata.fromCache) synced.add(m);
@@ -388,7 +388,7 @@ function readForm() {
   return o;
 }
 function renderForm(v = {}) {
-  if (!ui.edit && !typesNow().includes(ui.type)) ui.type = 'panne';
+  if (!ui.edit && !typesNow().includes(ui.type)) ui.type = 'bon';
   const t = ui.type;
   $('#types').innerHTML = (ui.edit ? TORDER : typesNow()).map(k => `<button type="button" data-t="${k}" aria-pressed="${k === t}"${ui.edit && k !== t ? ' disabled' : ''}><i style="background:${T[k].color}"></i>${esc(T[k].label)}</button>`).join('');
   const def = { date: today(), statut: t === 'silane' ? 'Clôturé' : 'Ouvert', realise: t === 'prev' ? 'Réalisé' : '', arret: t === 'prev' ? 'Oui' : '', etatBon: t === 'bon' ? 'Émis' : '', prevu: t === 'bon' && !ui.edit ? today() : '' };
@@ -538,7 +538,7 @@ function fillThumbs(root) {
 }
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.dataset.ph) i.closest('button').hidden = true; }, true);
 
-const CLOSEF = { panne: 'action', nc: 'action', recl: 'action', essai: 'observations', ecart: 'actionImm', silane: 'description', prev: 'description', bon: 'action' };
+const CLOSEF = { nc: 'action', recl: 'action', essai: 'observations', ecart: 'actionImm', silane: 'description', prev: 'description', bon: 'action' };
 let d2 = null;
 function openD2(kind, r, title, sub, html) {
   d2 = { kind, id: r.id };
@@ -578,13 +578,13 @@ $('#d2f').addEventListener('submit', async e => {
     n = Object.assign({}, r, { prevu: d, bt: b, etatBon: 'Réémis', reemis: [r.reemis, line].filter(Boolean).join('\n') });
   }
   $('#d2ok').disabled = true;
-  try { await put(n, r); $('#dlg2').close(); toast(d2.kind === 'reem' ? 'Bon réémis pour le ' + fr(d) : r.type === 'bon' ? 'Bon soldé' : 'Clôturé'); }
+  try { await put(n, r); $('#dlg2').close(); toast(d2.kind === 'reem' ? 'Bon réémis pour le ' + fr(d) : r.type === 'bon' ? 'Panne soldée' : 'Clôturé'); }
   catch (x) { err('Pas enregistré : ' + errMsg(x)); }
   finally { $('#d2ok').disabled = false; }
 });
 
 /* ---------- interventions en cours ---------- */
-const IVT = ['bon', 'panne', 'prev'];
+const IVT = ['bon', 'prev'];
 const closedOn = r => r.dateSolde || String(r.updatedAt || '').slice(0, 10) || r.date;
 function renderInterv() {
   const t = today(), f = ui.iv;
@@ -593,9 +593,9 @@ function renderInterv() {
   const base = all().filter(r => IVT.includes(r.type)), open = base.filter(isOpen);
   const B = open.filter(r => r.type === 'bon'), late = r => r.type === 'bon' && (r.prevu || r.date) < t;
   const done = base.filter(r => !isOpen(r) && closedOn(r) >= addD(t, -14)).sort((a, b) => closedOn(b).localeCompare(closedOn(a)));
-  const K = [['Bons ouverts', B.length, B.length ? 'warn' : '', 'émis, réémis ou en cours'], ['Bons en retard', B.filter(late).length, B.some(late) ? 'hot' : '', 'date prévue dépassée'],
-    ['Bons réémis', B.filter(r => nReem(r)).length, '', 'au moins une fois'], ['Pannes non clôturées', open.filter(r => r.type === 'panne').length, ''],
-    ['Préventifs non faits', open.filter(r => r.type === 'prev').length, ''], ['Bons soldés', done.filter(r => r.type === 'bon' && closedOn(r) >= addD(t, -7)).length, '', 'ces 7 derniers jours']];
+  const K = [['Pannes ouvertes', B.length, B.length ? 'warn' : '', 'bon émis, réémis ou en cours'], ['Pannes en retard', B.filter(late).length, B.some(late) ? 'hot' : '', 'date prévue dépassée'],
+    ['Bons réémis', B.filter(r => nReem(r)).length, '', 'au moins une fois'], ['Préventifs non faits', open.filter(r => r.type === 'prev').length, ''],
+    ['Pannes soldées', done.filter(r => r.type === 'bon' && closedOn(r) >= addD(t, -7)).length, '', 'ces 7 derniers jours']];
   $('#iv_k').innerHTML = K.map(([l, v, c, sub]) => `<div class="kpi ${c}"><b>${v}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
   const keep = r => (!f.t || r.type === f.t) && (!f.m || r.machine === f.m);
   const list = open.filter(keep).sort(byDate);
@@ -643,12 +643,12 @@ function renderBoard() {
   const top = [...st.rows].sort((x, y) => y.arret - x.arret)[0];
   $('#tb_find').textContent = st.P.length ? fmtH(st.arret) + " d'arrêt sur " + st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length)], ["Temps d'arrêt", fmtH(st.arret), 1], ['MTTR', st.P.length ? fmtN(st.mttr) + ' min' : '–'], ['Défauts NC', fmtN(st.N.length), 0, fmtN(st.qnc) + ' m NC'],
-    ['Bons de travail', fmtN(st.B.length), 0, st.bonOuv + ' encore ouvert' + (st.bonOuv > 1 ? 's' : '')], ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ["Temps d'arrêt", fmtH(st.arret), 1], ['MTTR', st.mttr ? fmtN(st.mttr) + ' min' : '–'], ['Défauts NC', fmtN(st.N.length), 0, fmtN(st.qnc) + ' m NC'],
+    ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
   const mx = Math.max(1, ...st.rows.map(r => r.arret));
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td><div class="bar"><i style="width:${Math.round(100 * r.arret / mx)}%"></i><span>${r.arret ? fmtH(r.arret) : '0'}</span></div></td><td class="n">${r.pannes}</td><td class="n">${r.pannes ? fmtN(r.mttr) + ' min' : '–'}</td><td class="n">${r.nc}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td><div class="bar"><i style="width:${Math.round(100 * r.arret / mx)}%"></i><span>${r.arret ? fmtH(r.arret) : '0'}</span></div></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.mttr ? fmtN(r.mttr) + ' min' : '–'}</td><td class="n">${r.nc}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
@@ -950,7 +950,8 @@ $('#b_imp').addEventListener('change', async e => {
   if (!list) { out.textContent = "Ce fichier n'est pas une sauvegarde de cette application."; return; }
   const y1 = new Date().getFullYear(), known = LOCAL() ? null : new Set(visMachines()), ren = new Map(), out_ = [], away = new Set();
   let upd = 0, skip = 0;
-  for (const r0 of list) {
+  for (const x of list) {
+    const r0 = x && typeof x === 'object' ? fromPanne(Object.assign({}, x)) : x; /* old 'panne' records become pannes with their bon */
     if (!r0 || typeof r0 !== 'object' || !T[r0.type] || !/^[\w-]{3,40}$/.test(String(r0.id)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r0.date)) || +r0.date.slice(0, 4) < Y0 || +r0.date.slice(0, 4) > y1) { skip++; continue; }
     const r = { id: String(r0.id), type: r0.type, createdAt: String(r0.createdAt || ''), updatedAt: String(r0.updatedAt || '') };
     allFields(r.type).forEach(f => { if (r0[f.k] !== undefined && r0[f.k] !== null) r[f.k] = String(r0[f.k]).slice(0, 2000); });

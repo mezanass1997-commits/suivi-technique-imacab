@@ -153,7 +153,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 <body class="noauth">
 <header class="top">
   <div class="in hd">
-    <div class="brand"><img id="hdLogo" src="img/logo.png" alt="IMACAB Suivi technique"><div><h1>Suivi technique</h1><p>Pannes · bons de travail · arrêts préventifs · défauts NC · réclamations · essais · écarts de tournée · check-lists silane</p></div></div>
+    <div class="brand"><img id="hdLogo" src="img/logo.png" alt="IMACAB Suivi technique"><div><h1>Suivi technique</h1><p>Pannes et bons de travail · arrêts préventifs · défauts NC · réclamations · essais · écarts de tournée · check-lists silane</p></div></div>
     <div class="who">
       <span class="mode" id="mode" data-m="wait" role="status"><i></i><span id="modeT">Chargement…</span></span>
       <div class="user" id="user"><span id="userT"></span><select id="scope" aria-label="Machines affichées" hidden></select><button type="button" id="logout">Déconnexion</button></div>
@@ -220,10 +220,10 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 
   <section id="v-interventions" class="in" hidden>
     <h2>Interventions en cours</h2>
-    <p class="mut">Bons de travail non soldés, pannes non clôturées et préventifs non faits. Les plus anciens d'abord.</p>
+    <p class="mut">Pannes dont le bon n'est pas soldé, et préventifs non faits. Les plus anciens d'abord.</p>
     <div class="kpis" id="iv_k"></div>
     <div class="filters iv">
-      <div><label for="iv_t">Type</label><select id="iv_t"><option value="">Tous</option><option value="bon">Bons de travail</option><option value="panne">Pannes</option><option value="prev">Arrêts préventifs</option></select></div>
+      <div><label for="iv_t">Type</label><select id="iv_t"><option value="">Tous</option><option value="bon">Pannes</option><option value="prev">Arrêts préventifs</option></select></div>
       <div><label for="iv_m">Machine / zone</label><select id="iv_m"></select></div>
     </div>
     <table id="iv" class="stack"><thead><tr><th>Type · N° BT</th><th>Machine</th><th>Travaux / objet</th><th>Émis le</th><th class="n">Âge (j)</th><th>Intervenant</th><th>État</th><th></th></tr></thead><tbody></tbody></table>

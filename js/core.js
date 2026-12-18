@@ -23,20 +23,9 @@ const normPlan = v => {
   return out.sort((a, b) => a.d - b.d);
 };
 const PREV_OK = /^(Réalisé|Partiel)/;
+const NATURES = ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Autre'];
 
 const T = {
-  panne: { label: 'Panne', plural: 'Pannes', color: '#dc2626', resp: 'intervenant', f: [
-    { k: 'organe', l: 'Organe / sous-ensemble', t: 'text', ph: 'ex : cabestan, tête, enrouleur' },
-    { k: 'nature', l: 'Nature de la panne', t: 'select', o: ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Autre'] },
-    { k: 'description', l: 'Description de la panne', t: 'area', req: 1 },
-    { k: 'debut', l: 'Début arrêt', t: 'time' },
-    { k: 'fin', l: 'Fin arrêt', t: 'time' },
-    { k: 'duree', l: "Durée d'arrêt (min)", t: 'num' },
-    { k: 'cause', l: 'Cause identifiée', t: 'area' },
-    { k: 'action', l: 'Action réalisée', t: 'area' },
-    { k: 'intervenant', l: 'Intervenant(s) maintenance', t: 'people' },
-    { k: 'bt', l: 'N° bon de travail', t: 'text' },
-    { k: 'mes', l: 'Déclarée dans MES / GMAO', t: 'select', o: ['Oui', 'Non'] }] },
   nc: { label: 'Défaut NC', plural: 'Défauts NC', m: 1, color: '#d97706', resp: '', f: [
     { k: 'of', l: 'OF', t: 'text' },
     { k: 'article', l: 'Article', t: 'text' },
@@ -96,11 +85,15 @@ const T = {
     { k: 'anomalies', l: 'Anomalies constatées / travaux à programmer', t: 'area' },
     { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
     { k: 'bt', l: 'N° bon de travail / OT', t: 'text' }] },
-  bon: { label: 'Bon de travail', plural: 'Bons de travail', m: 1, color: '#2e2a86', resp: 'intervenant', noStat: 1, dateL: 'Émis le', f: [
+  /* a panne and its bon de travail are one record (type key 'bon', kept for the data already saved) */
+  bon: { label: 'Panne', plural: 'Pannes', color: '#dc2626', resp: 'intervenant', noStat: 1, dateL: 'Date (bon émis le)', f: [
     { k: 'bt', l: 'N° bon de travail', t: 'text', req: 1 },
-    { k: 'nature', l: 'Nature', t: 'select', o: ['Curatif (panne)', 'Préventif', 'Amélioration', 'Sécurité', 'Autre'] },
+    { k: 'nature', l: 'Nature de la panne', t: 'select', o: NATURES },
     { k: 'priorite', l: 'Priorité', t: 'select', o: ['Urgente', 'Normale', 'Planifiable'] },
-    { k: 'description', l: 'Travaux demandés', t: 'area', req: 1 },
+    { k: 'description', l: 'Description de la panne', t: 'area', req: 1 },
+    { k: 'debut', l: 'Début arrêt', t: 'time' },
+    { k: 'fin', l: 'Fin arrêt', t: 'time' },
+    { k: 'duree', l: "Durée d'arrêt (min)", t: 'num' },
     { k: 'etatBon', l: 'État du bon', t: 'select', o: ['Émis', 'Réémis', 'En cours', 'Soldé', 'Annulé'], req: 1 },
     { k: 'prevu', l: 'Prévu pour le', t: 'date' },
     { k: 'action', l: 'Action réalisée', t: 'area' },
@@ -109,7 +102,7 @@ const T = {
     { k: 'reemis', l: 'Historique des réémissions', t: 'area', ph: 'Rempli par le bouton « Réémettre » (onglet Interventions)' },
     { k: 'photo', l: 'Photo du bon', t: 'photo' }] }
 };
-const TORDER = ['panne', 'bon', 'prev', 'nc', 'recl', 'essai', 'ecart', 'silane'];
+const TORDER = ['bon', 'prev', 'nc', 'recl', 'essai', 'ecart', 'silane'];
 const COMMON = [
   { k: 'date', l: 'Date', t: 'date', req: 1 },
   { k: 'poste', l: 'Poste', t: 'select', o: POSTES },
@@ -118,8 +111,20 @@ const STATF = { k: 'statut', l: 'Statut', t: 'select', o: STATUTS };
 const allFields = t => [...COMMON.map(f => f.k === 'date' && T[t].dateL ? Object.assign({}, f, { l: T[t].dateL }) : f), ...T[t].f, ...(T[t].noStat ? [] : [STATF])];
 /* a field with when:[k, v] is only asked when field k has value v */
 const shown = (f, v) => !f.when || (v[f.when[0]] || '') === f.when[1];
+/* a 'panne' record of the first versions becomes a panne with its bon: statut -> état du bon, organe and cause go into the description */
+const PANNE_ETAT = { 'Ouvert': 'Émis', 'En cours': 'En cours', 'Clôturé': 'Soldé' };
+const fromPanne = r => {
+  if (!r || r.type !== 'panne') return r;
+  const add = [r.organe && 'Organe : ' + r.organe, r.cause && 'Cause : ' + r.cause].filter(Boolean);
+  r.type = 'bon';
+  r.etatBon = PANNE_ETAT[r.statut] || 'Émis';
+  if (r.etatBon === 'Soldé' && !r.dateSolde) r.dateSolde = r.date;
+  if (add.length) r.description = [r.description, ...add].filter(Boolean).join('\n');
+  delete r.organe; delete r.cause; delete r.mes;
+  return r;
+};
 /* the status of a work order follows its state */
-const normalize = r => { if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
+const normalize = r => { fromPanne(r); if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
 const prevDone = r => r.arret !== 'Non' && PREV_OK.test(r.realise || '');
 const prevEtat = r => r.arret === 'Non' ? (r.instruction === 'Oui' ? 'Non arrêtée · instruction temp.' : 'Non arrêtée · sans instruction') : r.realise || 'Saisi';
 const nReem = r => String(r.reemis || '').split('\n').filter(x => x.trim()).length;
@@ -162,15 +167,15 @@ function stats(recs, machines) {
   const ms = [...machines];
   recs.forEach(r => { if (r.machine && !ms.includes(r.machine)) ms.push(r.machine); });
   const of = t => recs.filter(r => r.type === t);
-  const P = of('panne'), N = of('nc'), R = of('recl'), E = of('essai'), X = of('ecart'), L = of('silane'), Q = of('prev'), B = of('bon');
-  const arret = sum(P, 'duree');
+  const P = of('bon'), N = of('nc'), R = of('recl'), E = of('essai'), X = of('ecart'), L = of('silane'), Q = of('prev'), B = P;
+  const timed = a => a.filter(r => num(r.duree) > 0).length, arret = sum(P, 'duree');
   const row = m => {
     const f = a => a.filter(r => r.machine === m), p = f(P), a = sum(p, 'duree');
-    return { m, pannes: p.length, arret: a, mttr: p.length ? a / p.length : 0, nc: f(N).length, qnc: sum(f(N), 'quantite'),
+    return { m, pannes: p.length, pOuv: p.filter(isOpen).length, arret: a, mttr: timed(p) ? a / timed(p) : 0, nc: f(N).length, qnc: sum(f(N), 'quantite'),
       recl: f(R).length, essais: f(E).length, ecarts: f(X).length, ecOuv: f(X).filter(isOpen).length,
-      sil: f(L).length, silNC: f(L).filter(r => r.resultat === 'Non conforme').length, prev: f(Q).length, prevMin: sum(f(Q), 'duree'), bons: f(B).length, bonOuv: f(B).filter(isOpen).length };
+      sil: f(L).length, silNC: f(L).filter(r => r.resultat === 'Non conforme').length, prev: f(Q).length, prevMin: sum(f(Q), 'duree') };
   };
-  return { P, N, R, E, X, L, Q, B, bonOuv: B.filter(isOpen).length, prevMin: sum(Q, 'duree'), arret, mttr: P.length ? arret / P.length : 0, qnc: sum(N, 'quantite'), dechet: sum(N, 'dechet'),
+  return { P, N, R, E, X, L, Q, B, bonOuv: B.filter(isOpen).length, prevMin: sum(Q, 'duree'), arret, mttr: timed(P) ? arret / timed(P) : 0, qnc: sum(N, 'quantite'), dechet: sum(N, 'dechet'),
     ecOuv: X.filter(isOpen).length, silNC: L.filter(r => r.resultat === 'Non conforme').length, rows: ms.map(row) };
 }
 
@@ -217,8 +222,8 @@ function weeksOf(per) {
 /* what the deck will contain, for the preview list */
 function deckPlan(recs, hasPrev, hasBon) {
   const st = stats(recs, []), out = ['Couverture', 'Synthèse et tableau par machine'];
-  if (st.P.length) out.push('Pannes : graphiques', 'Pannes : détail');
-  if (hasBon || st.B.length) out.push('Bons de travail : émis, réémis, soldés');
+  if (st.P.length) out.push('Pannes : graphiques');
+  if (hasBon || st.P.length) out.push('Suivi des pannes : bons émis, réémis, soldés');
   if (hasPrev || st.Q.length) out.push('Arrêts préventifs : prévu / réalisé');
   if (st.N.length) out.push('Défauts NC : graphiques', 'Défauts NC : détail');
   if (st.R.length) out.push('Réclamations');
@@ -235,6 +240,8 @@ function buildDeck(PptxGenJS, c) {
   const INK = '0F172A', NV = '2E2A86', BL = '1D64C9', LT = 'EEF6FF', MU = '64748B', LN = 'CBD5E1', SO = 'F8FAFC', WH = 'FFFFFF', BR = 'DC2626', GR = '16A34A', AM = 'F59E0B', AMT = 'B45309', F = 'Calibri', W = 13.333;
   const logo = c.logo && c.logo.data && c.logo.w && c.logo.h ? c.logo : null, logoData = logo ? String(logo.data).replace(/^data:/, '') : '';
   const per = c.per, st = stats(c.recs, c.machines), pv = stats(c.prev, c.machines), pp = prevPlan(c.plan, c.all, per.a, per.b);
+  /* pannes followed in the report: bon issued in the period, closed in it, or still open at its end */
+  const BN = bonsOf(c.all, per.a, per.b), bOuv = BN.filter(isOpen).length, bRem = BN.filter(r => isOpen(r) && nReem(r)).length;
   const clean = s => String(s || '').replace(/&/g, 'et');
   const p = new PptxGenJS();
   p.layout = 'LAYOUT_WIDE';
@@ -311,7 +318,7 @@ function buildDeck(PptxGenJS, c) {
     tx(s, per.kind === 'hebdo' ? 'Rapport hebdomadaire' : 'Rapport mensuel', { x: 0.9, y: 2.4, w: 11.5, h: 0.45, fontSize: 18, bold: true, color: pale });
     tx(s, "Rapport d'agent technique", { x: 0.9, y: 2.82, w: 11.5, h: 0.9, fontSize: 44, bold: true, color: WH });
     tx(s, per.label + ' · ' + per.range, { x: 0.9, y: 3.72, w: 11.5, h: 0.55, fontSize: 24, color: 'C7D2FE' });
-    [[fmtN(st.P.length), plural(st.P.length, 'panne').replace(/^\S+ /, '')], [fmtH(st.arret), "d'arrêt machine"], [fmtN(st.B.length), st.B.length > 1 ? 'bons de travail' : 'bon de travail'], [fmtN(st.X.length), st.X.length > 1 ? 'écarts de tournée' : 'écart de tournée']]
+    [[fmtN(st.P.length), plural(st.P.length, 'panne').replace(/^\S+ /, '')], [fmtH(st.arret), "d'arrêt machine"], [fmtN(bOuv), bOuv > 1 ? 'pannes encore ouvertes' : 'panne encore ouverte'], [fmtN(st.X.length), st.X.length > 1 ? 'écarts de tournée' : 'écart de tournée']]
       .forEach(([v, l], i) => {
         tx(s, v, { x: 0.9 + i * 2.95, y: 4.55, w: 2.8, h: 0.75, fontSize: 36, bold: true, color: WH });
         tx(s, l, { x: 0.9 + i * 2.95, y: 5.3, w: 2.8, h: 0.4, fontSize: 14, color: 'E0E7FF' });
@@ -336,11 +343,11 @@ function buildDeck(PptxGenJS, c) {
     const K = [
       ['Pannes', fmtN(st.P.length), delta(st.P.length, pv.P.length, true)],
       ["Temps d'arrêt", fmtH(st.arret), delta(st.arret, pv.arret, true), true],
-      ['MTTR', fmtN(st.mttr) + ' min', delta(st.mttr, pv.mttr, true)],
+      ['MTTR', st.mttr ? fmtN(st.mttr) + ' min' : '–', st.mttr ? delta(st.mttr, pv.mttr, true) : { t: 'aucune durée saisie', c: MU }],
       ['Défauts NC', fmtN(st.N.length), { t: fmtN(st.qnc) + ' m NC', c: MU }],
       ['Réclamations', fmtN(st.R.length), delta(st.R.length, pv.R.length, true)],
       ['Écarts tournée', fmtN(st.X.length), { t: fmtN(st.ecOuv) + ' encore ouvert' + (st.ecOuv > 1 ? 's' : ''), c: st.ecOuv ? BR : MU }],
-      ['Bons de travail', fmtN(st.B.length), { t: fmtN(st.bonOuv) + ' encore ouvert' + (st.bonOuv > 1 ? 's' : ''), c: st.bonOuv ? BR : MU }],
+      ['Pannes ouvertes', fmtN(bOuv), { t: bRem ? plural(bRem, 'bon réémis', 'bons réémis') : 'bon non soldé', c: bRem ? BR : MU }],
       ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', { t: pp.due ? pp.rate + ' % du planning' : 'rien de prévu à date', c: pp.due && pp.done < pp.due ? BR : MU }, pp.due && pp.done < pp.due]];
     const cw = 1.4, gap = (12.13 - 8 * cw) / 7;
     K.forEach(([l, v, d, hot], i) => {
@@ -352,11 +359,11 @@ function buildDeck(PptxGenJS, c) {
       tx(s, d.t, { x: x + 0.15, y: 2.42, w: cw - 0.2, h: 0.36, fontSize: 10, color: d.c });
     });
     /* machines with no entry and no planned stop are listed under the table, not as empty rows */
-    const busy = r => r.pannes || r.nc || r.recl || r.essais || r.ecarts || r.bons || r.prev || r.sil || pp.of(r.m);
+    const busy = r => r.pannes || r.nc || r.recl || r.essais || r.ecarts || r.prev || r.sil || pp.of(r.m);
     const quiet = st.rows.filter(r => !busy(r)).map(r => r.m);
-    const rows = st.rows.filter(busy).map(r => [{ text: r.m, o: { bold: true } }, r.pannes, fmtN(r.arret), r.pannes ? fmtN(r.mttr) : '–', r.nc, fmtN(r.qnc), r.recl, r.essais, r.ecarts + (r.ecOuv ? ' (' + r.ecOuv + ' ouv.)' : ''), r.bons ? r.bons + (r.bonOuv ? ' (' + r.bonOuv + ' ouv.)' : '') : '–', pp.of(r.m) || '–']);
-    rows.push([{ text: 'Total', o: { bold: true } }, ...[st.P.length, fmtN(st.arret), st.P.length ? fmtN(st.mttr) : '–', st.N.length, fmtN(st.qnc), st.R.length, st.E.length, st.X.length + (st.ecOuv ? ' (' + st.ecOuv + ' ouv.)' : ''), st.B.length + (st.bonOuv ? ' (' + st.bonOuv + ' ouv.)' : ''), pp.due ? pp.done + '/' + pp.due : '–'].map(v => ({ text: v, o: { bold: true } }))]);
-    const MH = ['Machine / zone', 'Pannes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Réclam.', 'Essais', 'Écarts', 'Bons de travail', 'Préventif'], MW = [2.15, 0.8, 1.0, 0.95, 0.9, 1.0, 0.85, 0.75, 1.2, 1.28, 1.25];
+    const rows = st.rows.filter(busy).map(r => [{ text: r.m, o: { bold: true } }, r.pannes + (r.pOuv ? ' (' + r.pOuv + ' ouv.)' : ''), fmtN(r.arret), r.mttr ? fmtN(r.mttr) : '–', r.nc, fmtN(r.qnc), r.recl, r.essais, r.ecarts + (r.ecOuv ? ' (' + r.ecOuv + ' ouv.)' : ''), pp.of(r.m) || '–']);
+    rows.push([{ text: 'Total', o: { bold: true } }, ...[st.P.length + (st.bonOuv ? ' (' + st.bonOuv + ' ouv.)' : ''), fmtN(st.arret), st.mttr ? fmtN(st.mttr) : '–', st.N.length, fmtN(st.qnc), st.R.length, st.E.length, st.X.length + (st.ecOuv ? ' (' + st.ecOuv + ' ouv.)' : ''), pp.due ? pp.done + '/' + pp.due : '–'].map(v => ({ text: v, o: { bold: true } }))]);
+    const MH = ['Machine / zone', 'Pannes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Réclam.', 'Essais', 'Écarts', 'Préventif'], MW = [2.3, 1.2, 1.0, 0.95, 0.9, 1.0, 0.85, 0.75, 1.3, 1.25];
     const qt = quiet.length ? 'Sans saisie sur la période : ' + (quiet.length > 14 ? quiet.slice(0, 14).join(', ') + ' et ' + (quiet.length - 14) + ' autres' : quiet.join(', ')) : '';
     if (rows.length <= 10) {
       table(s, MH, rows, MW, { y: 3.1, fs: 11, rowH: rows.length > 8 ? 0.3 : 0.34 });
@@ -379,29 +386,25 @@ function buildDeck(PptxGenJS, c) {
       { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: 'Pannes, défauts NC et écarts par semaine (nb)', names: ['Pannes', 'Défauts NC', 'Écarts'], colors: [BR, AM, NV] });
   }
 
-  /* pannes */
+  /* pannes: charts on the pannes of the period */
   if (st.P.length) {
-    const rows = [...st.rows].filter(r => r.pannes).sort((a, b) => b.arret - a.arret), top = rows[0];
-    const s = S(top.m + ' : ' + pct(top.arret, st.arret) + " % du temps d'arrêt", 'Pannes');
-    chart(s, rows.map(r => r.m), [rows.map(r => Math.round(r.arret))], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: "Temps d'arrêt par machine (min)" });
+    const tm = st.arret > 0, rows = [...st.rows].filter(r => r.pannes).sort((a, b) => b.arret - a.arret || b.pannes - a.pannes), top = rows[0];
+    const s = S(tm ? top.m + ' : ' + pct(top.arret, st.arret) + " % du temps d'arrêt" : plural(st.P.length, 'panne') + ', ' + top.m + ' en tête (' + plural(top.pannes, 'panne') + ')', 'Pannes');
+    chart(s, rows.map(r => r.m), [rows.map(r => tm ? Math.round(r.arret) : r.pannes)], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: tm ? "Temps d'arrêt par machine (min)" : 'Pannes par machine (nb)' });
     const nat = countBy(st.P, 'nature');
     chart(s, nat.map(n => n[0]), [nat.map(n => n[1])], { x: 6.78, y: 1.45, w: 5.95, h: 5.4, title: 'Pannes par nature (nb)', colors: [NV] });
-    paged('Détail des pannes, par durée', 'Pannes', ['Date', 'Machine', 'Nature / organe', 'Description', 'Durée (min)', 'Action réalisée', 'Intervenant', 'N° BT', 'Statut'],
-      [...st.P].sort((a, b) => num(b.duree) - num(a.duree)).map(r => [fr(r.date), r.machine, trunc([r.nature, r.organe].filter(Boolean).join(' – '), 40), trunc(r.description, 110), r.duree ? fmtN(num(r.duree)) : '', trunc(r.action, 80), trunc(r.intervenant, 40), r.bt || '', st_(r)]),
-      [0.95, 1.45, 1.6, 2.4, 0.85, 2.0, 1.2, 0.95, 0.93]);
   }
 
-  /* work orders: issued in the period, closed in it, or still open at its end */
-  const BN = bonsOf(c.all, per.a, per.b);
+  /* follow-up of the pannes and their bons: issued in the period, closed in it, or still open at its end */
   if (BN.length) {
-    const sol = BN.filter(r => r.etatBon === 'Soldé').length, ouv = BN.filter(isOpen).length, rem = BN.filter(r => nReem(r)).length;
+    const sol = BN.filter(r => r.etatBon === 'Soldé').length, rem = BN.filter(r => nReem(r)).length;
     const ref = per.b < today() ? per.b : today();
     const late = r => isOpen(r) && (r.prevu || r.date) < ref;
-    paged(plural(BN.length, 'bon') + ' de travail : ' + plural(sol, 'soldé') + ', ' + fmtN(ouv) + ' encore ouvert' + (ouv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'réémis', 'réémis') : ''), 'Bons de travail',
-      ['N° BT', 'Émis le', 'Machine', 'Travaux demandés', 'Réémis', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
-      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.machine, trunc(r.description, 100), nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
-        { text: (r.etatBon || 'Émis') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 90)]),
-      [0.95, 0.95, 1.35, 2.6, 0.7, 0.95, 1.3, 0.9, 2.63]);
+    paged('Suivi des pannes : ' + plural(BN.length, 'bon') + ', ' + plural(sol, 'soldé') + ', ' + fmtN(bOuv) + ' encore ouvert' + (bOuv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'réémis', 'réémis') : ''), 'Pannes',
+      ['N° BT', 'Date', 'Machine', 'Description de la panne', 'Arrêt (min)', 'Réémis', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
+      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.machine, trunc([r.nature, r.description].filter(Boolean).join(' – '), 100), r.duree ? fmtN(num(r.duree)) : '', nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
+        { text: (r.etatBon || 'Émis') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 80)]),
+      [0.9, 1.0, 1.3, 2.3, 0.75, 0.65, 1.0, 1.15, 0.9, 2.18]);
   }
 
   /* preventive stops */
@@ -467,7 +470,7 @@ function buildDeck(PptxGenJS, c) {
     const open = c.all.filter(r => isOpen(r) && r.type !== 'silane' && r.date <= per.b).sort(byDate);
     const late = open.filter(r => dueOf(r) && dueOf(r) < ref).length;
     const title = open.length ? plural(open.length, 'action') + ' encore ouverte' + (open.length > 1 ? 's' : '') + (late ? ', dont ' + late + ' en retard' : '') : 'Aucune action ouverte à la fin de la période';
-    if (!open.length) { const s = S(title, "Plan d'actions"); tx(s, 'Toutes les pannes, bons de travail, défauts, réclamations, essais et écarts saisis sont clôturés.', { x: 0.6, y: 1.5, w: 12, h: 0.5, fontSize: 16, color: GR, bold: true }); }
+    if (!open.length) { const s = S(title, "Plan d'actions"); tx(s, 'Toutes les pannes, défauts, réclamations, essais et écarts saisis sont soldés ou clôturés.', { x: 0.6, y: 1.5, w: 12, h: 0.5, fontSize: 16, color: GR, bold: true }); }
     paged(title, "Plan d'actions", ['Ouvert le', 'Type', 'Machine', 'Sujet', 'Responsable', 'Échéance', 'Statut', 'Âge (j)'],
       open.map(r => [fr(r.date), T[r.type].label, r.machine, trunc(subj(r), 140), trunc(r[T[r.type].resp], 40), { text: fr(dueOf(r)), o: dueOf(r) && dueOf(r) < ref ? { color: BR, bold: true } : {} }, { text: etatOf(r) || 'Ouvert', o: { color: r.statut === 'En cours' ? AMT : BR, bold: true } }, Math.max(0, daysBetween(r.date, ref))]),
       [0.95, 1.1, 1.45, 4.05, 1.5, 1.0, 1.28, 1.0]);
@@ -485,8 +488,8 @@ async function zipNoDirs(JSZip, data, type) {
 /* ===== Excel (SheetJS) ===== */
 function buildXlsx(XLSX, recs, machines) {
   const wb = XLSX.utils.book_new(), st = stats(recs, machines);
-  const syn = [['Machine / zone', 'Pannes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Déchet (kg)', 'Réclamations', 'Essais', 'Écarts', 'Écarts ouverts', 'Check-lists silane', 'Check-lists NC', 'Arrêts préventifs', 'Préventif (min)'],
-    ...st.rows.map(r => [r.m, r.pannes, r.arret, Math.round(r.mttr), r.nc, r.qnc, sum(st.N.filter(x => x.machine === r.m), 'dechet'), r.recl, r.essais, r.ecarts, r.ecOuv, r.sil, r.silNC, r.prev, r.prevMin])];
+  const syn = [['Machine / zone', 'Pannes', 'Pannes ouvertes', 'Arrêt (min)', 'MTTR (min)', 'Défauts NC', 'Qté NC (m)', 'Déchet (kg)', 'Réclamations', 'Essais', 'Écarts', 'Écarts ouverts', 'Check-lists silane', 'Check-lists NC', 'Arrêts préventifs', 'Préventif (min)'],
+    ...st.rows.map(r => [r.m, r.pannes, r.pOuv, r.arret, Math.round(r.mttr), r.nc, r.qnc, sum(st.N.filter(x => x.machine === r.m), 'dechet'), r.recl, r.essais, r.ecarts, r.ecOuv, r.sil, r.silNC, r.prev, r.prevMin])];
   const ws0 = XLSX.utils.aoa_to_sheet(syn); ws0['!cols'] = syn[0].map((_, i) => ({ wch: i ? 13 : 22 }));
   XLSX.utils.book_append_sheet(wb, ws0, 'Synthèse');
   TORDER.forEach(t => {
@@ -517,7 +520,11 @@ function sampleRecords(endDate, machines, plan, silane) {
   };
   for (let i = 0; i < 75; i++) {
     const date = addD(endDate, -Math.floor(rnd() * 40)), x = rnd();
-    if (x < 0.32) { const [d, a] = pick(txt.panne); const deb = 6 + Math.floor(rnd() * 14); mk('panne', date, { nature: pick(T.panne.f[1].o.slice(0, 7)), organe: pick(['Cabestan', 'Enrouleur', 'Extrudeuse', 'Dérouleur', 'Bac de refroidissement']), description: d, action: a, debut: pad(deb) + ':00', fin: pad(deb + 1) + ':' + pad(Math.floor(rnd() * 59)), duree: 20 + Math.floor(rnd() * 160), intervenant: pick(['Équipe méca', 'Équipe élec']), bt: 'BT-' + (4100 + i), mes: rnd() < 0.85 ? 'Oui' : 'Non' }); }
+    if (x < 0.32) {
+      const [d, a] = pick(txt.panne), deb = 6 + Math.floor(rnd() * 14), ok = rnd() < 0.75;
+      mk('bon', date, { nature: pick(NATURES.slice(0, 7)), priorite: pick(['Urgente', 'Normale']), description: d, action: ok ? a : '', debut: pad(deb) + ':00', fin: pad(deb + 1) + ':' + pad(Math.floor(rnd() * 59)), duree: 20 + Math.floor(rnd() * 160), intervenant: pick(['Équipe méca', 'Équipe élec']), bt: 'BT-' + (4100 + i), etatBon: ok ? 'Soldé' : pick(['Émis', 'En cours']), prevu: date, dateSolde: ok ? date : '' });
+      normalize(out[out.length - 1]);
+    }
     else if (x < 0.55) { const [d, a] = pick(txt.nc); mk('nc', date, { of: 'OF' + (25000 + i), article: pick(['U-1000 R2V 3x2,5', 'H07V-U 1,5', 'XLPE 1x240']), defaut: pick(T.nc.f[3].o.slice(0, 7)), description: d, quantite: 20 + Math.floor(rnd() * 300), dechet: Math.floor(rnd() * 40), decision: pick(T.nc.f[8].o), action: a }); }
     else if (x < 0.62) mk('recl', date, { origine: pick(T.recl.f[0].o), client: pick(['Client A', 'Poste câblage', 'Labo qualité']), ref: 'REC-' + (300 + i), description: pick(['Diamètre extérieur hors spécification', 'Marquage illisible', 'Longueur touret inférieure']), gravite: pick(T.recl.f[7].o), action: 'Analyse 5 pourquoi en cours', responsable: 'Agent technique', echeance: addD(date, 10) });
     else if (x < 0.69) mk('essai', date, { ref: 'DE-' + (80 + i), demandeur: pick(['Méthodes', 'Qualité', 'Production']), objet: pick(T.essai.f[2].o), article: pick(['XLPE 1x150', 'PVC 3G2,5']), description: pick(['Nouvelle filière 4,2 mm', 'Matière fournisseur B', 'Vitesse +10 %']), resultat: pick(T.essai.f[5].o) });
@@ -537,7 +544,7 @@ function sampleRecords(endDate, machines, plan, silane) {
   for (let i = 0; i < 14; i++) {
     const date = addD(endDate, -Math.floor(rnd() * 30)), y = rnd(), re = rnd() < 0.35, prevu = re ? addD(date, 1 + Math.floor(rnd() * 3)) : date;
     const etat = y < 0.55 ? 'Soldé' : re ? 'Réémis' : y < 0.8 ? 'Émis' : 'En cours';
-    const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), nature: pick(T.bon.f[1].o.slice(0, 3)), priorite: pick(T.bon.f[2].o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
+    const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), nature: pick(NATURES.slice(0, 5)), priorite: pick(T.bon.f[2].o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
       reemis: re ? fr(date) + ' : non réalisé (machine non disponible) – réémis pour le ' + fr(prevu) : '', intervenant: pick(['Équipe méca', 'Équipe élec']) };
     if (etat === 'Soldé') { r.dateSolde = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
     mk('bon', date, r); normalize(out[out.length - 1]);
@@ -565,4 +572,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

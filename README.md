@@ -1,6 +1,6 @@
 # Suivi technique IMACAB
 
-Application web de suivi quotidien pour les agents techniques : pannes, bons de travail, arrêts préventifs, défauts NC, réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
+Application web de suivi quotidien pour les agents techniques : pannes (avec leur bon de travail), arrêts préventifs, défauts NC, réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
 
 - Chaque agent se connecte avec **son identifiant et son mot de passe** et voit **seulement ses machines**.
 - L'**administrateur** voit toutes les machines, gère la base machines (Zone, Agent, Machine), les comptes, le planning préventif et les paramètres des rapports.
