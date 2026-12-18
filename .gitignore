@@ -4,3 +4,11 @@ tests/node_modules/
 tests/out/
 *.log
 .firebase/
+# Android build (the signing key never goes in the repository)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore

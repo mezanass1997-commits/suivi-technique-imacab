@@ -49,6 +49,9 @@ button:hover{border-color:var(--acc)}
 button:disabled{opacity:.55;cursor:default}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{background:var(--acc-t);border-color:var(--acc-t)}
 button.danger{color:var(--br);border-color:var(--br)}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}a.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}a.btn.pri:hover{background:var(--acc-t);border-color:var(--acc-t)}
+.apkup{background:#fef3c7;color:#78350f;padding:10px 16px;text-align:center;font-weight:600}.apkup a{color:inherit;margin-inline-start:8px}
+.steps{margin:0;padding-left:20px}.steps li{margin:4px 0}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
 .full{grid-column:1/-1}
@@ -164,6 +167,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
   </nav>
 </header>
 <div class="note" id="note" role="alert"></div>
+<div class="apkup" id="apkUp" hidden>Nouvelle version de l'application Android disponible.<a href="apk/suivi-technique-imacab.apk">Télécharger</a></div>
 <main>
   <section id="v-auth" class="in" hidden>
     <div class="panel authp">
@@ -331,6 +335,17 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         </form>
         <p class="mut small">Donne à chaque agent son identifiant et son mot de passe ; il peut le changer dans « Mon compte ». Mot de passe oublié : dans la console Firebase, Authentication, supprime l'utilisateur, puis recrée le compte ici avec le même identifiant.</p>
       </div>
+    </div>
+    <div class="panel stackv" id="pa_apk">
+      <h2>Application Android</h2>
+      <p>Installe l'application sur le téléphone Android : même compte et mêmes données que sur le PC. Les mises à jour de l'application arrivent toutes seules, sans réinstaller.</p>
+      <div class="acts"><a class="btn pri" id="apk_dl" href="apk/suivi-technique-imacab.apk">Télécharger l'application Android (APK)</a></div>
+      <ol class="steps small mut">
+        <li>Ouvre ce lien sur le téléphone et télécharge le fichier.</li>
+        <li>Ouvre le fichier téléchargé. Si le téléphone le demande, autorise l'installation d'applications pour Chrome (ou le gestionnaire de fichiers).</li>
+        <li>Ouvre « Suivi technique » et connecte-toi avec ton identifiant et ton mot de passe.</li>
+      </ol>
+      <p class="small mut" id="apk_info"></p>
     </div>
     <div class="panel stackv">
       <h2>Données et sauvegarde</h2>

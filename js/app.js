@@ -65,6 +65,8 @@ const stat = r => `<span class="st ${!isOpen(r) ? 'c' : r.statut === 'En cours' 
 const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'réémis ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
 const closeLbl = r => r.type === 'bon' ? 'Solder' : 'Clôturer';
 const iso = () => new Date().toISOString();
+/* inside the Android application (APK), the page gets a small bridge to save files on the phone */
+const APK = window.SuiviAndroid && typeof window.SuiviAndroid.version === 'function' ? window.SuiviAndroid : null;
 
 /* ---------- photos (bons de travail) ---------- */
 let pend = null; /* pend: photo chosen in the form, not saved yet */
@@ -344,6 +346,11 @@ async function remove(rec) {
   await commit(b);
 }
 async function saveFile(name, data) {
+  if (APK) {
+    const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ko(r.error); r.readAsDataURL(data); });
+    APK.saveFile(name, data.type || '', b64);
+    return;
+  }
   const u = URL.createObjectURL(data), a = document.createElement('a');
   a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 10000);
@@ -1037,6 +1044,16 @@ function show() {
 function renderAll() { if (!signedIn()) return; renderSettings(); if (!ui.edit) refreshForm(); show(); }
 addEventListener('hashchange', show);
 ['from', 'to', 'stat', 'q'].forEach(k => { $('#j_' + k).value = ui.jf[k]; });
+/* ---------- Android application and offline start ---------- */
+async function checkApk() {
+  try {
+    const v = await (await fetch('apk/version.json', { cache: 'no-store' })).json();
+    $('#apk_info').textContent = 'Version de l\'application Android : ' + v.name + (APK ? ' · installée sur ce téléphone : ' + APK.versionName() : '');
+    if (APK && +v.code > +APK.version()) $('#apkUp').hidden = false;
+  } catch (e) { /* no network: checked next time */ }
+}
+checkApk();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {});
 loadDefLogo();
 if (FBC) { setMode('wait'); fbInit(); }
 else if (localStorage.getItem('suiviTechnique.demoOn')) startLocal();

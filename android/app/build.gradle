@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+/* signing key: android/keystore.properties (never in the repository) */
+def ks = new Properties()
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace 'io.github.mezanass1997commits.suivitechnique'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.mezanass1997commits.suivitechnique'
+        minSdk 24
+        targetSdk 34
+        /* raise versionCode (and apk/version.json) only when this Android shell changes;
+           changes to the web application reach the phones without a new APK */
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'HOME_URL', '"https://mezanass1997-commits.github.io/suivi-technique-imacab/"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (ksFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}

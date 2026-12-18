@@ -53,6 +53,18 @@ Pour bloquer un agent : **Comptes des agents** > **Modifier** > décoche **Compt
 - Plan gratuit Spark : 1 Go de base, 50 000 lectures et 20 000 écritures par jour. Les saisies sont rangées par machine et par mois (une lecture par machine et par mois), donc une équipe de quelques agents reste loin des limites. Les photos des bons sont réduites (environ 100 à 300 Ko) et rangées dans la base.
 - Sauvegarde : **Paramètres** > **Télécharger une sauvegarde (.json)** de temps en temps.
 
+## 7. Application Android (APK)
+
+Lien à envoyer aux agents : https://mezanass1997-commits.github.io/suivi-technique-imacab/apk/suivi-technique-imacab.apk (aussi dans Paramètres, « Application Android »).
+
+1. Ouvrir le lien sur le téléphone Android et télécharger le fichier.
+2. Ouvrir le fichier. Si le téléphone le demande, autoriser l'installation d'applications pour Chrome ou le gestionnaire de fichiers.
+3. Ouvrir « Suivi technique » et se connecter avec son identifiant.
+
+L'APK ouvre l'application en ligne : chaque mise à jour du site arrive sur les téléphones toute seule, sans réinstaller. Elle s'ouvre aussi sans réseau (après une première ouverture avec internet) ; les saisies partent quand le réseau revient. Les rapports PowerPoint et Excel sont enregistrés dans Téléchargements/Suivi technique.
+
+Un nouvel APK n'est nécessaire que si le dossier `android/` change. Dans ce cas : augmenter `versionCode` et `versionName` dans `android/app/build.gradle`, construire (`gradle assembleRelease` dans `android/`, avec le SDK Android), copier l'APK dans `apk/suivi-technique-imacab.apk` et mettre le même numéro dans `apk/version.json`. Les téléphones qui ont l'ancienne version voient alors un bandeau « Nouvelle version ». La clé de signature (`android/keystore.properties` et le fichier `.jks`) n'est jamais mise dans le dépôt : sans la même clé, il faut désinstaller l'ancienne application avant d'installer la nouvelle (les données restent dans Firebase).
+
 ## Organisation du code
 
 | Fichier | Rôle |
@@ -64,6 +76,9 @@ Pour bloquer un agent : **Comptes des agents** > **Modifier** > décoche **Compt
 | `firestore.rules` | règles de sécurité Firestore (qui voit quelle machine) |
 | `vendor/` | bibliothèques : Firebase (Apache-2.0), PptxGenJS (MIT), SheetJS (Apache-2.0) |
 | `tools/` | reconstruire `vendor/firebase.js` : `cd tools && npm install && npm run build:firebase` |
+| `sw.js` | ouverture sans réseau (copie locale des fichiers de l'application, réseau d'abord) |
+| `android/` | application Android (WebView qui ouvre le site, photo, enregistrement des rapports) |
+| `apk/` | APK à télécharger et `version.json` (dernière version de l'APK) |
 
 Données Firestore :
 
