@@ -1053,6 +1053,7 @@ async function checkApk() {
   } catch (e) { /* no network: checked next time */ }
 }
 checkApk();
+$('#ios_url').textContent = location.origin + location.pathname.replace(/index\.html$/, '');
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {});
 loadDefLogo();
 if (FBC) { setMode('wait'); fbInit(); }

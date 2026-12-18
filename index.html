@@ -8,6 +8,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Suivi technique">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -337,8 +341,9 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
       </div>
     </div>
     <div class="panel stackv" id="pa_apk">
-      <h2>Application Android</h2>
-      <p>Installe l'application sur le téléphone Android : même compte et mêmes données que sur le PC. Les mises à jour de l'application arrivent toutes seules, sans réinstaller.</p>
+      <h2>Application sur le téléphone</h2>
+      <p>Même compte et mêmes données que sur le PC. Les mises à jour de l'application arrivent toutes seules, sans réinstaller.</p>
+      <h3>Android</h3>
       <div class="acts"><a class="btn pri" id="apk_dl" href="apk/suivi-technique-imacab.apk">Télécharger l'application Android (APK)</a></div>
       <ol class="steps small mut">
         <li>Ouvre ce lien sur le téléphone et télécharge le fichier.</li>
@@ -346,6 +351,13 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <li>Ouvre « Suivi technique » et connecte-toi avec ton identifiant et ton mot de passe.</li>
       </ol>
       <p class="small mut" id="apk_info"></p>
+      <h3>iPhone</h3>
+      <ol class="steps small mut">
+        <li>Ouvre <b id="ios_url">l'adresse de l'application</b> dans <b>Safari</b> (pas Chrome).</li>
+        <li>Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</li>
+        <li>Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b> : l'icône « Suivi technique » apparaît comme une application.</li>
+        <li>Ouvre-la et connecte-toi avec ton identifiant et ton mot de passe.</li>
+      </ol>
     </div>
     <div class="panel stackv">
       <h2>Données et sauvegarde</h2>

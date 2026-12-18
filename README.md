@@ -63,6 +63,8 @@ Lien à envoyer aux agents : https://mezanass1997-commits.github.io/suivi-techni
 
 L'APK ouvre l'application en ligne : chaque mise à jour du site arrive sur les téléphones toute seule, sans réinstaller. Elle s'ouvre aussi sans réseau (après une première ouverture avec internet) ; les saisies partent quand le réseau revient. Les rapports PowerPoint et Excel sont enregistrés dans Téléchargements/Suivi technique.
 
+Sur iPhone (pas d'APK) : ouvrir https://mezanass1997-commits.github.io/suivi-technique-imacab/ dans Safari, bouton Partager, « Sur l'écran d'accueil », puis Ajouter. Même compte, mêmes données, mises à jour automatiques.
+
 Un nouvel APK n'est nécessaire que si le dossier `android/` change. Dans ce cas : augmenter `versionCode` et `versionName` dans `android/app/build.gradle`, construire (`gradle assembleRelease` dans `android/`, avec le SDK Android), copier l'APK dans `apk/suivi-technique-imacab.apk` et mettre le même numéro dans `apk/version.json`. Les téléphones qui ont l'ancienne version voient alors un bandeau « Nouvelle version ». La clé de signature (`android/keystore.properties` et le fichier `.jks`) n'est jamais mise dans le dépôt : sans la même clé, il faut désinstaller l'ancienne application avant d'installer la nouvelle (les données restent dans Firebase).
 
 ## Organisation du code
