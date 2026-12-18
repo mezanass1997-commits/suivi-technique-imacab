@@ -3,6 +3,7 @@
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   getAuth, initializeAuth, browserLocalPersistence, inMemoryPersistence, onAuthStateChanged,
+  indexedDBLocalPersistence, browserSessionPersistence, setPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator
 } from 'firebase/auth';
@@ -15,6 +16,7 @@ import {
 window.FB = {
   initializeApp, deleteApp,
   getAuth, initializeAuth, browserLocalPersistence, inMemoryPersistence, onAuthStateChanged,
+  indexedDBLocalPersistence, browserSessionPersistence, setPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,

@@ -43,7 +43,7 @@ Dans l'ancienne version, **Paramètres** > **Télécharger une sauvegarde (.json
 
 ## 5. Mot de passe oublié
 
-Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Dans la console Firebase > **Authentication** > **Users**, supprime l'utilisateur, puis recrée le compte dans l'application avec le même identifiant. Ses saisies restent (elles sont rangées par machine).
+Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Dans la console Firebase > **Authentication** > **Users**, supprime l'utilisateur (si la création de comptes est fermée, rajoute-le aussitôt avec **Add user** et un nouveau mot de passe), puis recrée le compte dans l'application avec le même identifiant et ce mot de passe. Ses saisies restent (elles sont rangées par machine).
 
 Pour bloquer un agent : **Comptes des agents** > **Modifier** > décoche **Compte actif**.
 
@@ -52,6 +52,20 @@ Pour bloquer un agent : **Comptes des agents** > **Modifier** > décoche **Compt
 - Données : projet Firebase (Google Cloud), emplacement choisi à l'étape 2.3. Vérifie avec le service informatique d'IMACAB que ces données peuvent y être stockées.
 - Plan gratuit Spark : 1 Go de base, 50 000 lectures et 20 000 écritures par jour. Les saisies sont rangées par machine et par mois (une lecture par machine et par mois), donc une équipe de quelques agents reste loin des limites. Les photos des bons sont réduites (environ 100 à 300 Ko) et rangées dans la base.
 - Sauvegarde : **Paramètres** > **Télécharger une sauvegarde (.json)** de temps en temps.
+
+## 6 bis. Sécurité
+
+Ce que fait l'application :
+- **Règles Firestore** (`firestore.rules`) : un agent lit et écrit seulement les machines de son compte et ses propres réglages ; seul l'administrateur gère la base, les paramètres et les comptes. Un compte désactivé ne lit plus rien. Les saisies et les photos sont contrôlées (forme du document, taille).
+- **Saisies contrôlées à l'affichage** : tout ce qui vient de la base est lu comme du texte (dates, heures, type et photo vérifiés). Une saisie mal formée ou piégée est ignorée et ne peut pas exécuter de code dans la page de l'administrateur.
+- **Politique de sécurité de la page** (Content-Security-Policy dans `index.html`) : seuls les scripts du site s'exécutent ; pas de script extérieur, pas de cadre. La page refuse de s'afficher dans le cadre d'un autre site.
+- **Mots de passe** : 8 caractères minimum, avec des lettres et des chiffres, sans l'identifiant ni le nom. Firebase bloque les essais répétés.
+- **« Rester connecté sur cet appareil »** : à décocher sur un PC partagé, la session se ferme avec le navigateur.
+
+À faire une fois dans la console Firebase (conseillé) :
+1. Publier les règles de `firestore.rules` à chaque fois qu'elles changent (**Firestore Database** > **Règles** > **Publier**).
+2. **Authentication** > **Settings** > **User actions** : décocher **Enable create (sign-up)** et **Enable deletion**, puis **Save**. Personne ne peut alors créer de compte depuis l'extérieur. Pour un nouvel agent : **Authentication** > **Users** > **Add user** (e-mail `identifiant@suivi-imacab.example.com` et son mot de passe), puis **Créer le compte** dans l'application avec le même identifiant et le même mot de passe.
+3. Protéger le compte Google (propriétaire du projet Firebase) et le compte GitHub (qui publie le site) par la **validation en deux étapes**.
 
 ## 7. Application Android (APK)
 
@@ -72,6 +86,7 @@ Un nouvel APK n'est nécessaire que si le dossier `android/` change. Dans ce cas
 | Fichier | Rôle |
 |---|---|
 | `index.html` | page, styles, écrans |
+| `js/head.js` | lancé en premier : refuse l'affichage dans le cadre d'un autre site, étiquettes des tableaux sur téléphone |
 | `js/config.js` | configuration Firebase du projet |
 | `js/core.js` | types de saisies, dates, statistiques, PowerPoint et Excel (sans page web, testable avec Node) |
 | `js/app.js` | écrans, connexion, comptes, base machines, synchronisation Firebase |

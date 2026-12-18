@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com; connect-src 'self' data: blob: https://*.googleapis.com; frame-src 'none'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Suivi technique IMACAB</title>
 <meta name="theme-color" content="#0f172a">
@@ -156,7 +158,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 .ok{color:var(--ok)}.warnt{color:var(--am)}
 .pv-ro{margin:0;padding-left:20px}
 @media(max-width:600px){.hd p{display:none}.brand img{height:46px}}
-</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+</style><script src="js/head.js"></script></head>
 <body class="noauth">
 <header class="top">
   <div class="in hd">
@@ -180,6 +182,8 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <h2>Connexion</h2>
         <div><label for="l_id">Identifiant</label><input id="l_id" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
         <div><label for="l_pw">Mot de passe</label><input id="l_pw" type="password" autocomplete="current-password"></div>
+        <label class="check"><input type="checkbox" id="l_keep" checked> Rester connecté sur cet appareil</label>
+        <p class="mut small" style="margin-top:-8px">Sur un PC partagé, décoche : la session se ferme quand on ferme le navigateur.</p>
         <div class="acts"><button type="submit" class="pri" id="l_go">Se connecter</button></div>
         <p class="mut small">Mot de passe oublié : demande à l'administrateur de l'application.</p>
       </form>
@@ -188,7 +192,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <p class="mut">Crée le compte administrateur. Il gère la base des machines et les comptes des agents. Ensuite chaque agent se connecte avec son identifiant et voit seulement ses machines.</p>
         <div><label for="s_nom">Ton nom, comme dans la base machines</label><input id="s_nom" placeholder="ex : A.NOM" autocapitalize="characters"></div>
         <div><label for="s_id">Identifiant</label><input id="s_id" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
-        <div><label for="s_pw">Mot de passe (6 caractères minimum)</label><input id="s_pw" type="password" autocomplete="new-password"></div>
+        <div><label for="s_pw">Mot de passe (8 caractères minimum, lettres et chiffres)</label><input id="s_pw" type="password" autocomplete="new-password"></div>
         <div><label for="s_pw2">Confirme le mot de passe</label><input id="s_pw2" type="password" autocomplete="new-password"></div>
         <div class="acts"><button type="submit" class="pri" id="s_go">Créer le compte administrateur</button></div>
       </form>
@@ -291,7 +295,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <form id="pwf" class="stackv" novalidate>
           <h3>Changer mon mot de passe</h3>
           <div><label for="pw_old">Mot de passe actuel</label><input id="pw_old" type="password" autocomplete="current-password"></div>
-          <div><label for="pw_new">Nouveau mot de passe (6 caractères minimum)</label><input id="pw_new" type="password" autocomplete="new-password"></div>
+          <div><label for="pw_new">Nouveau mot de passe (8 caractères minimum, lettres et chiffres)</label><input id="pw_new" type="password" autocomplete="new-password"></div>
           <div><label for="pw_new2">Confirme le nouveau mot de passe</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
           <div class="acts"><button type="submit" id="pw_go">Changer le mot de passe</button></div>
           <p class="msg" id="pw_msg" role="status"></p>
@@ -344,14 +348,16 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
           <div class="fields">
             <div><label for="u_nom">Nom de l'agent (comme dans la base)</label><input id="u_nom" list="agents" autocapitalize="characters" placeholder="ex : A.NOM"></div>
             <div><label for="u_login">Identifiant</label><input id="u_login" autocapitalize="none" spellcheck="false" placeholder="ex : a.nom"></div>
-            <div><label for="u_pw">Mot de passe (6 caractères minimum)</label><input id="u_pw" type="text" autocomplete="off" spellcheck="false"></div>
+            <div><label for="u_pw">Mot de passe (8 caractères minimum, lettres et chiffres)</label><input id="u_pw" type="text" autocomplete="off" spellcheck="false"></div>
             <div><label for="u_role">Rôle</label><select id="u_role"><option value="agent">Agent technique</option><option value="admin">Administrateur</option></select></div>
           </div>
           <p class="mut small" id="u_ms"></p>
           <div class="acts"><button type="submit" class="pri" id="u_go">Créer le compte</button></div>
           <p class="msg" id="u_msg" role="status"></p>
         </form>
-        <p class="mut small">Donne à chaque agent son identifiant et son mot de passe ; il peut le changer dans « Mon compte ». Mot de passe oublié : dans la console Firebase, Authentication, supprime l'utilisateur, puis recrée le compte ici avec le même identifiant.</p>
+        <p class="mut small">Donne à chaque agent son identifiant et son mot de passe ; il peut le changer dans « Mon compte ».</p>
+        <p class="mut small">Si la création de comptes est fermée dans Firebase (conseillé) : ajoute d'abord l'utilisateur dans la console Firebase (Authentication &gt; Users &gt; Add user, e-mail <b>identifiant@suivi-imacab.example.com</b> et le même mot de passe), puis crée le compte ici.</p>
+        <p class="mut small">Mot de passe oublié : dans la console Firebase, Authentication, supprime l'utilisateur (et rajoute-le avec un nouveau mot de passe si la création est fermée), puis recrée le compte ici avec le même identifiant.</p>
       </div>
     </div>
     <div class="panel stackv" id="pa_apk">

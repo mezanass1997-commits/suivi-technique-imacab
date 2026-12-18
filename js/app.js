@@ -12,6 +12,9 @@ const FBC = CFG.firebase && CFG.firebase.apiKey && CFG.firebase.projectId && win
 /* agents type an identifiant (k.chakor); Firebase needs an e-mail: this reserved domain never receives mail */
 const LOGIN_DOMAIN = 'suivi-imacab.example.com';
 const LOGIN_RE = /^[a-z0-9][a-z0-9._-]{1,39}$/;
+const ID_RE = /^[\w-]{1,60}$/;
+/* password rule: 8 characters or more, letters and digits, not the identifiant */
+const pwBad = (pw, l) => pw.length < 8 ? 'Mot de passe : 8 caractères minimum.' : !/[A-Za-z]/.test(pw) || !/\d/.test(pw) ? 'Mot de passe : mets des lettres et des chiffres.' : (l || '').split(/[._-]/).some(x => x.length >= 3 && pw.toLowerCase().includes(x)) ? "Mot de passe : il ne doit pas contenir l'identifiant ni le nom." : '';
 const loginOf = v => String(v || '').trim().toLowerCase();
 const emailOf = l => l.includes('@') ? l : l + '@' + LOGIN_DOMAIN;
 const DEF_ENT = 'IMACAB · Direction Production';
@@ -128,7 +131,7 @@ async function photoSrc(v) {
   if (urlCache.has(v)) return urlCache.get(v);
   let u = '';
   if (v.startsWith('L:')) { const b = await idbDo(false, st => st.get(v)).catch(() => null); u = b ? URL.createObjectURL(b) : ''; }
-  else if (v.startsWith('F:') && fb) { const d = await FB.getDoc(FB.doc(fb.db, 'photos', v.slice(2))).catch(() => null); u = d && d.exists() ? String(d.data().d || '') : ''; }
+  else if (v.startsWith('F:') && fb) { const d = await FB.getDoc(FB.doc(fb.db, 'photos', v.slice(2))).catch(() => null); u = d && d.exists() ? String(d.data().d || '') : ''; if (!/^data:image\/(jpeg|png|webp);base64,/.test(u)) u = ''; }
   urlCache.set(v, u);
   return u;
 }
@@ -174,7 +177,7 @@ const lsSave = () => {
   catch (e) { throw new Error('stockage du navigateur plein ou bloqué'); }
 };
 function startLocal() {
-  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); S.silane = Array.isArray(d.settings.silane) ? cleanList(d.settings.silane) : SILANE_MACHINES.slice(); } (d.records || []).forEach(r => recs.set(r.id, normalize(r))); } }
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); S.silane = Array.isArray(d.settings.silane) ? cleanList(d.settings.silane) : SILANE_MACHINES.slice(); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
   catch (e) { note("Le stockage du navigateur n'est pas accessible : les saisies ne seront pas gardées."); }
   ME = null; setMode('local');
   try { localStorage.setItem('suiviTechnique.demoOn', '1'); } catch (e) { /* private mode */ }
@@ -186,7 +189,7 @@ function startLocal() {
 
 /* ----- Firebase ----- */
 function fbInit() {
-  const app = FB.initializeApp(FBC), auth = FB.getAuth(app);
+  const app = FB.initializeApp(FBC), auth = FB.initializeAuth(app, { persistence: [FB.indexedDBLocalPersistence, FB.browserLocalPersistence, FB.browserSessionPersistence] });
   let db;
   try { db = FB.initializeFirestore(app, { localCache: FB.persistentLocalCache({ tabManager: FB.persistentMultipleTabManager() }) }); }
   catch (e) { db = FB.initializeFirestore(app, { localCache: FB.memoryLocalCache() }); }
@@ -323,7 +326,7 @@ function syncSubs() {
       if (ch.type === 'removed') { before.forEach(drop); docIds.delete(k); continue; }
       const R = ch.doc.data().r || {}, now = new Set(Object.keys(R));
       before.forEach(id => { if (!now.has(id)) drop(id); });
-      now.forEach(id => { const r = R[id] && normalize(Object.assign({}, R[id])); if (r && r.type && T[r.type] && r.date) recs.set(id, Object.assign({}, r, { id, machine: m })); });
+      now.forEach(id => { const r = ID_RE.test(id) && safeRec(R[id]); if (r && isType(normalize(r).type)) recs.set(id, Object.assign(r, { id, machine: m })); });
       docIds.set(k, now);
     }
     if (!snap.metadata.fromCache) synced.add(m);
@@ -952,8 +955,9 @@ $('#uf').addEventListener('submit', async e => {
   const bad = t => { out.className = 'msg bad'; out.textContent = t; };
   if (!nom) return bad('Écris le nom de l’agent.');
   if (!LOGIN_RE.test(l)) return bad('Identifiant : 2 à 40 caractères, lettres sans accent, chiffres, point, tiret.');
-  if (pw.length < 6) return bad('Mot de passe : 6 caractères minimum.');
-  if (USERS.some(u => u.login === l && u.actif !== false)) return bad('Cet identifiant est déjà utilisé.');
+  if (pwBad(pw, l)) return bad(pwBad(pw, l));
+  const used = USERS.find(u => u.login === l && u.actif !== false);
+  if (used && !confirm('L’identifiant « ' + l + ' » est déjà le compte de ' + used.nom + '.\nContinue seulement si tu as supprimé cet utilisateur dans la console Firebase (mot de passe oublié).\n\nRecréer ce compte ?')) return;
   const btn = $('#u_go'); btn.disabled = true; out.className = 'msg'; out.textContent = 'Création du compte…';
   let sec = null;
   try {
@@ -961,7 +965,15 @@ $('#uf').addEventListener('submit', async e => {
     sec = FB.initializeApp(FBC, 'creation-' + Date.now());
     const sa = FB.initializeAuth(sec, { persistence: FB.inMemoryPersistence }), emu = window.SUIVI_EMULATORS;
     if (emu) FB.connectAuthEmulator(sa, emu.auth, { disableWarnings: true });
-    const cred = await FB.createUserWithEmailAndPassword(sa, emailOf(l), pw);
+    let cred;
+    try { cred = await FB.createUserWithEmailAndPassword(sa, emailOf(l), pw); }
+    catch (x) {
+      /* already in Firebase (added in the console because sign-up is closed, or created before): link it if the password is the same */
+      const closed = x && x.code === 'auth/admin-restricted-operation';
+      if (!closed && !(x && x.code === 'auth/email-already-in-use')) throw x;
+      try { cred = await FB.signInWithEmailAndPassword(sa, emailOf(l), pw); }
+      catch (y) { throw closed ? Object.assign(new Error(''), { code: 'closed' }) : x; }
+    }
     const b = FB.writeBatch(fb.db);
     USERS.filter(u => u.login === l).forEach(u => b.delete(FB.doc(fb.db, 'users', u.uid)));
     b.set(FB.doc(fb.db, 'users', cred.user.uid), { login: l, nom, role, actif: true, machines: agentMachines(nom), createdAt: iso(), by: ME.nom });
@@ -969,7 +981,8 @@ $('#uf').addEventListener('submit', async e => {
     out.textContent = 'Compte créé : identifiant « ' + l + ' », mot de passe « ' + pw + ' ». Donne-les à ' + nom + '.';
     ['u_nom', 'u_login', 'u_pw'].forEach(id => { $('#' + id).value = ''; }); delete $('#u_login').dataset.touched; userMs();
   } catch (err) {
-    bad(err && err.code === 'auth/email-already-in-use' ? 'Cet identifiant existe déjà dans Firebase. Mot de passe oublié : supprime l’utilisateur dans la console Firebase (Authentication), puis recrée le compte ici.' : 'Compte non créé : ' + authMsg(err));
+    bad(err && err.code === 'closed' ? 'La création de comptes est fermée dans Firebase (c’est plus sûr). Ajoute d’abord l’utilisateur dans la console Firebase : Authentication > Users > Add user, e-mail « ' + emailOf(l) + ' », mot de passe « ' + pw + ' ». Puis reclique sur « Créer le compte ».'
+      : err && err.code === 'auth/email-already-in-use' ? 'Cet identifiant existe déjà dans Firebase avec un autre mot de passe. Mot de passe oublié : supprime l’utilisateur dans la console Firebase (Authentication), puis recrée le compte ici.' : 'Compte non créé : ' + authMsg(err));
   } finally { btn.disabled = false; if (sec) { FB.signOut(FB.getAuth(sec)).catch(() => {}); FB.deleteApp(sec).catch(() => {}); } }
 });
 let du = null;
@@ -1002,7 +1015,7 @@ $('#pwf').addEventListener('submit', async e => {
   e.preventDefault();
   const o = $('#pw_old').value, n = $('#pw_new').value, out = $('#pw_msg'), bad = t => { out.className = 'msg bad'; out.textContent = t; };
   if (!o || !n) return bad('Remplis les trois champs.');
-  if (n.length < 6) return bad('Nouveau mot de passe : 6 caractères minimum.');
+  if (pwBad(n, ME && ME.login)) return bad('Nouveau m' + pwBad(n, ME && ME.login).slice(1));
   if (n !== $('#pw_new2').value) return bad('Les deux nouveaux mots de passe ne sont pas pareils.');
   $('#pw_go').disabled = true; out.className = 'msg'; out.textContent = 'Changement…';
   try {
@@ -1033,7 +1046,7 @@ $('#b_imp').addEventListener('change', async e => {
   let upd = 0, skip = 0;
   for (const x of list) {
     const r0 = x && typeof x === 'object' ? fromPanne(Object.assign({}, x)) : x; /* old 'panne' records become pannes with their bon */
-    if (!r0 || typeof r0 !== 'object' || !T[r0.type] || !/^[\w-]{3,40}$/.test(String(r0.id)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r0.date)) || +r0.date.slice(0, 4) < Y0 || +r0.date.slice(0, 4) > y1) { skip++; continue; }
+    if (!r0 || typeof r0 !== 'object' || !isType(r0.type) || !/^[\w-]{3,40}$/.test(String(r0.id)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r0.date)) || +r0.date.slice(0, 4) < Y0 || +r0.date.slice(0, 4) > y1) { skip++; continue; }
     const r = { id: String(r0.id), type: r0.type, createdAt: String(r0.createdAt || ''), updatedAt: String(r0.updatedAt || '') };
     allFields(r.type).forEach(f => { if (r0[f.k] !== undefined && r0[f.k] !== null) r[f.k] = String(r0[f.k]).slice(0, 2000); });
     if (r0.by) r.by = String(r0.by).slice(0, 60);
@@ -1057,8 +1070,8 @@ $('#b_imp').addEventListener('change', async e => {
 
 /* ---------- connexion ---------- */
 const AUTH_T = { 'auth/invalid-credential': 'Identifiant ou mot de passe incorrect.', 'auth/wrong-password': 'Mot de passe incorrect.', 'auth/user-not-found': 'Identifiant inconnu.', 'auth/invalid-email': 'Identifiant non valide.',
-  'auth/too-many-requests': "Trop d'essais : attends quelques minutes.", 'auth/network-request-failed': 'Pas de connexion internet.', 'auth/user-disabled': 'Compte désactivé.', 'auth/weak-password': 'Mot de passe trop faible : 6 caractères minimum.',
-  'auth/email-already-in-use': 'Cet identifiant existe déjà.', 'auth/requires-recent-login': 'Reconnecte-toi puis recommence.', 'auth/missing-password': 'Écris le mot de passe.',
+  'auth/too-many-requests': "Trop d'essais : attends quelques minutes.", 'auth/network-request-failed': 'Pas de connexion internet.', 'auth/user-disabled': 'Compte désactivé.', 'auth/weak-password': 'Mot de passe trop faible : 8 caractères minimum, lettres et chiffres.',
+  'auth/email-already-in-use': 'Cet identifiant existe déjà.', 'auth/admin-restricted-operation': 'La création de comptes est fermée dans Firebase.', 'auth/requires-recent-login': 'Reconnecte-toi puis recommence.', 'auth/missing-password': 'Écris le mot de passe.',
   'auth/operation-not-allowed': "La connexion par mot de passe n'est pas activée dans Firebase (Authentication > Sign-in method > Adresse e-mail/Mot de passe).",
   'auth/configuration-not-found': "Firebase Authentication n'est pas encore activé dans le projet (Authentication > Commencer)." };
 const authMsg = e => AUTH_T[e && e.code] || errMsg(e);
@@ -1067,7 +1080,10 @@ $('#lf').addEventListener('submit', async e => {
   const l = loginOf($('#l_id').value), pw = $('#l_pw').value, err = $('#authErr');
   if (!l || !pw) { err.textContent = 'Écris ton identifiant et ton mot de passe.'; return; }
   $('#l_go').disabled = true; err.textContent = '';
-  try { await FB.signInWithEmailAndPassword(fb.auth, emailOf(l), pw); $('#l_pw').value = ''; }
+  try {
+    await FB.setPersistence(fb.auth, $('#l_keep').checked ? FB.indexedDBLocalPersistence : FB.browserSessionPersistence);
+    await FB.signInWithEmailAndPassword(fb.auth, emailOf(l), pw); $('#l_pw').value = '';
+  }
   catch (x) { err.textContent = authMsg(x); }
   finally { $('#l_go').disabled = false; }
 });
@@ -1076,7 +1092,7 @@ $('#sf').addEventListener('submit', async e => {
   const nom = $('#s_nom').value.trim().toUpperCase().slice(0, 40), l = loginOf($('#s_id').value), pw = $('#s_pw').value, err = $('#authErr');
   if (!nom) { err.textContent = 'Écris ton nom.'; return; }
   if (!LOGIN_RE.test(l)) { err.textContent = 'Identifiant : 2 à 40 caractères, lettres sans accent, chiffres, point, tiret.'; return; }
-  if (pw.length < 6) { err.textContent = 'Mot de passe : 6 caractères minimum.'; return; }
+  if (pwBad(pw, l)) { err.textContent = pwBad(pw, l); return; }
   if (pw !== $('#s_pw2').value) { err.textContent = 'Les deux mots de passe ne sont pas pareils.'; return; }
   $('#s_go').disabled = true; err.textContent = 'Création…';
   try {

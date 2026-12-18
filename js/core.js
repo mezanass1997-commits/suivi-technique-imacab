@@ -124,6 +124,27 @@ const fromPanne = r => {
   return r;
 };
 /* the status of a work order follows its state */
+/* a record read from the database, a backup or this browser: keep only text fields with simple names,
+   well-formed dates and times, a known type. Anything else is dropped, so a bad entry can't break or inject into the page. */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_K = ['date', 'echeance', 'prevu', 'dateSolde'], TIME_K = ['heure', 'debut', 'fin'];
+const isType = t => TORDER.includes(t);
+const safeRec = raw => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = {};
+  for (const k of Object.keys(raw)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k)) continue;
+    let v = raw[k];
+    if (typeof v === 'number' && isFinite(v)) v = String(v);
+    if (typeof v !== 'string') continue;
+    v = v.slice(0, 10000);
+    if (DATE_K.includes(k) && !DATE_RE.test(v)) v = '';
+    if (TIME_K.includes(k) && !/^\d{2}:\d{2}(:\d{2})?$/.test(v)) v = '';
+    o[k] = v;
+  }
+  if (o.photo && !/^[LF]:[A-Za-z0-9_-]{1,100}$/.test(o.photo)) delete o.photo;
+  return (isType(o.type) || o.type === 'panne') && o.date ? o : null;
+};
 const normalize = r => { fromPanne(r); if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
 const prevDone = r => r.arret !== 'Non' && PREV_OK.test(r.realise || '');
 const prevEtat = r => r.arret === 'Non' ? (r.instruction === 'Oui' ? 'Non arrêtée · instruction temp.' : 'Non arrêtée · sans instruction') : r.realise || 'Saisi';
@@ -138,7 +159,7 @@ const ds = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getD
 const pd = s => { const [a, b, c] = s.split('-').map(Number); return new Date(a, b - 1, c); };
 const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const today = () => ds(new Date());
-const fr = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+const fr = s => DATE_RE.test(String(s ?? '').slice(0, 10)) ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
 const monday = s => addD(s, -((pd(s).getDay() + 6) % 7));
 const isoWeek = s => {
   const t = pd(monday(s)); t.setDate(t.getDate() + 3);
@@ -572,4 +593,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

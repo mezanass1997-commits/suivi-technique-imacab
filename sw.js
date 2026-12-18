@@ -1,7 +1,7 @@
 /* Suivi technique IMACAB: lets the application open without network (factory, phone).
    Network first, so every update arrives as soon as there is network; the saved copy is used only when the network does not answer. */
-const CACHE = 'suivi-technique-v1';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'js/config.js', 'js/core.js', 'js/app.js', 'vendor/firebase.js', 'img/logo.png', 'img/icon-192.png'];
+const CACHE = 'suivi-technique-v2';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'js/head.js', 'js/config.js', 'js/core.js', 'js/app.js', 'vendor/firebase.js', 'img/logo.png', 'img/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
