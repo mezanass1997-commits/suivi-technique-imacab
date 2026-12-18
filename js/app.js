@@ -18,6 +18,9 @@ const DEF_ENT = 'IMACAB · Direction Production';
 
 const cleanLogo = v => v && typeof v.data === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.data) && v.data.length < 400000 && +v.w > 0 && +v.h > 0 ? { data: v.data, w: +v.w, h: +v.h } : null;
 let DEF_LG = null; /* built-in IMACAB logo (img/logo.png), read at start */
+/* personal list of maintenance people (prefs/<uid>); empty: the zone list of the administrator is used */
+let MYI = [], myiErr = '';
+const cleanNames = t => [...new Set(String(t || '').split('\n').map(x => x.replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
 let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null, silane: SILANE_MACHINES.slice() };
 const logoNow = () => S.logo || DEF_LG;
 let logoDraft; /* undefined: unchanged; null: back to the IMACAB logo; object: new logo not saved yet */
@@ -214,7 +217,7 @@ function showAuth(which, msg) {
   const f = { login: '#l_id', setup: '#s_nom' }[which]; if (f) setTimeout(() => $(f).focus(), 0);
 }
 async function endSession() {
-  stopListeners(); ME = null; USERS = []; BASE = []; recs.clear(); docIds.clear(); synced.clear(); urlCache.clear();
+  stopListeners(); ME = null; USERS = []; BASE = []; MYI = []; myiErr = ''; $('#me_interv_msg').textContent = ''; recs.clear(); docIds.clear(); synced.clear(); urlCache.clear();
   setMode('auth');
   let setup = true;
   try { setup = (await FB.getDoc(FB.doc(fb.db, 'config/setup'))).exists(); } catch (e) { setup = true; }
@@ -257,6 +260,10 @@ function subscribeShared() {
     if (!s.metadata.fromCache) synced.add('base');
     applyScope(); renderAll(); refreshZoneLists(); showStatus();
   }, fail('base machines')));
+  unsubs.push(watch(FB.doc(fb.db, 'prefs', ME.uid), false, s => {
+    MYI = s.exists() ? cleanList(s.data().intervenants) : []; myiErr = '';
+    showMyInterv(); if (!ui.edit) refreshForm();
+  }, e => { MYI = []; myiErr = /permission/.test(e.code || '') ? 'rules' : errMsg(e); showMyInterv(); }));
   if (ME.role === 'admin') unsubs.push(watch(FB.collection(fb.db, 'users'), false, s => {
     USERS = s.docs.map(d => Object.assign({ uid: d.id }, d.data())).sort((a, b) => String(a.nom).localeCompare(String(b.nom)));
     renderUsers();
@@ -367,9 +374,10 @@ function fieldHTML0(f, v) {
   if (f.t === 'machine') return `<fieldset class="full chips" id="f_machine"><legend>${esc(f.l)}${star}</legend>${machinesFor(ui.type, ui.edit ? v : '').map((m, i) => `<label class="chip"><input type="radio" name="machine" id="m_${i}" value="${esc(m)}"${m === v ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('')}</fieldset>`;
   const lab = `<label for="${id}">${esc(f.l)}${star}</label>`;
   if (f.t === 'people') {
-    if (!S.intervenants.length) return `<div class="full">${lab}<input id="${id}" type="text" value="${esc(v)}" placeholder="Astuce : ajoute la liste des intervenants dans Paramètres"></div>`;
-    const sel = splitNames(v), other = sel.filter(x => !S.intervenants.includes(x));
-    return `<fieldset class="full chips" id="${id}"><legend>${esc(f.l)}</legend>${S.intervenants.map((m, i) => `<label class="chip"><input type="checkbox" id="${id}_${i}" value="${esc(m)}"${sel.includes(m) ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('')}<input id="${id}_x" class="other" type="text" value="${esc(other.join(', '))}" placeholder="Autre intervenant" aria-label="Autre intervenant"></fieldset>`;
+    const IV = intervList();
+    if (!IV.length) return `<div class="full">${lab}<input id="${id}" type="text" value="${esc(v)}" placeholder="Astuce : ajoute tes intervenants dans Paramètres"></div>`;
+    const sel = splitNames(v), other = sel.filter(x => !IV.includes(x));
+    return `<fieldset class="full chips" id="${id}"><legend>${esc(f.l)}</legend>${IV.map((m, i) => `<label class="chip"><input type="checkbox" id="${id}_${i}" value="${esc(m)}"${sel.includes(m) ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('')}<input id="${id}_x" class="other" type="text" value="${esc(other.join(', '))}" placeholder="Autre intervenant" aria-label="Autre intervenant"></fieldset>`;
   }
   if (f.t === 'select') {
     const o = v && !f.o.includes(v) ? [...f.o, v] : f.o;
@@ -722,10 +730,11 @@ $('#r_xls').addEventListener('click', async e => {
 function renderSettings(force) {
   if (!force && document.activeElement && document.activeElement.closest && document.activeElement.closest('#v-parametres')) return;
   const L = LOCAL(), A = isAdmin();
-  $('#pa_compte').hidden = L; $('#pa_zone').hidden = !A; $('#pa_base').hidden = L || !A; $('#pa_users').hidden = L || !A;
+  $('#pa_compte').hidden = L; $('#pa_interv').hidden = L; $('#pa_zone').hidden = !A; $('#pa_base').hidden = L || !A; $('#pa_users').hidden = L || !A;
   $('#pa_agent').hidden = !L; $('#pa_mach').hidden = !L;
   $('#b_imp_l').hidden = false;
-  if (!L && ME) renderMe();
+  if (!L && ME) { renderMe(); showMyInterv(true); }
+  $('#p_interv_l').textContent = L ? 'Intervenants maintenance, un par ligne' : "Intervenants par défaut, un par ligne (pour les agents qui n'ont pas encore leur propre liste)";
   if (!A) return;
   $('#p_agent').value = S.agent || '';
   $('#p_ent').value = S.entete || '';
@@ -739,6 +748,25 @@ function renderSettings(force) {
 }
 /* machines the zone settings apply to: the machine base (Firebase) or the list typed in demo mode */
 const zoneMachines = () => LOCAL() ? S.machines : baseMachines();
+/* the list shown in the forms: mine, or else the zone list */
+const intervList = () => !LOCAL() && MYI.length ? MYI : S.intervenants;
+function showMyInterv(force) {
+  const t = $('#me_interv'), m = $('#me_interv_msg');
+  if (force || document.activeElement !== t) t.value = MYI.join('\n');
+  if (myiErr) { m.textContent = myiErr === 'rules' ? "Liste personnelle pas encore disponible : l'administrateur doit mettre à jour les règles Firebase." : 'Liste non disponible : ' + myiErr; m.className = 'msg bad'; }
+  else if (!MYI.length && !m.textContent) { m.textContent = S.intervenants.length ? 'Pour le moment, la liste par défaut de la zone est utilisée.' : ''; m.className = 'msg'; }
+}
+$('#me_interv_save').addEventListener('click', async e => {
+  const b = e.currentTarget, m = $('#me_interv_msg'), iv = cleanNames($('#me_interv').value);
+  b.disabled = true; m.className = 'msg'; m.textContent = 'Enregistrement…';
+  try {
+    await commit(fbWrite(x => x.set(FB.doc(fb.db, 'prefs', ME.uid), { intervenants: iv, updatedAt: iso() })));
+    MYI = iv; myiErr = ''; $('#me_interv').value = iv.join('\n');
+    m.textContent = iv.length ? 'Liste enregistrée : ' + iv.length + ' intervenant' + (iv.length > 1 ? 's' : '') + '. Ils apparaissent dans tes saisies.' : 'Liste vide : la liste par défaut de la zone est utilisée.';
+    if (!ui.edit) refreshForm();
+  } catch (err) { m.textContent = 'Liste non enregistrée : ' + errMsg(err); m.className = 'msg bad'; }
+  b.disabled = false;
+});
 function renderMe() {
   const P = planFor(ME.machines), J = p => JOURS[p.d - 1] + ' : ' + p.ms.join(p.one ? ' ou ' : ' et ');
   $('#me_info').innerHTML = `<p><b>${esc(ME.nom)}</b> · identifiant <b>${esc(ME.login)}</b> · ${ME.role === 'admin' ? 'administrateur' : 'agent technique'}</p>`
@@ -818,7 +846,7 @@ $('#p_save').addEventListener('click', async () => {
   const L = LOCAL(), ms = L ? [...new Set($('#p_mach').value.split('\n').map(x => x.trim()).filter(Boolean))].slice(0, 60) : baseMachines();
   if (L && !ms.length) { toast('Ajoute au moins une machine', true); return; }
   const plan = readPlan().map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
-  const iv = [...new Set($('#p_interv').value.split('\n').map(x => x.replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
+  const iv = cleanNames($('#p_interv').value);
   const logo = logoDraft !== undefined ? logoDraft : S.logo;
   const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null, silane: readSil().filter(m => ms.includes(m)) };
   const prev = S;

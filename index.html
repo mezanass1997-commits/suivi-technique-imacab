@@ -297,6 +297,13 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
           <p class="msg" id="pw_msg" role="status"></p>
         </form>
       </div>
+      <div class="panel stackv" id="pa_interv">
+        <h2>Mes intervenants maintenance</h2>
+        <p class="mut small">Les personnes de la maintenance qui travaillent avec toi, une par ligne. Elles apparaissent en boutons dans tes pannes et tes arrêts préventifs. Chaque agent a sa propre liste.</p>
+        <div><label for="me_interv">Mes intervenants, un par ligne</label><textarea id="me_interv" rows="6" placeholder="ex : Ahmed – électricien&#10;Youssef – mécanicien&#10;Sous-traitant X"></textarea></div>
+        <div class="acts"><button type="button" class="pri" id="me_interv_save">Enregistrer ma liste</button></div>
+        <p class="msg" id="me_interv_msg" role="status"></p>
+      </div>
       <div class="panel stackv" id="pa_zone">
         <h2>Paramètres de la zone</h2>
         <div id="pa_agent"><label for="p_agent">Nom de l'agent technique (couverture du rapport)</label><input id="p_agent" autocomplete="name"></div>
@@ -307,7 +314,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
         <div id="pa_mach"><label for="p_mach">Machines et zones, une par ligne</label><textarea id="p_mach" rows="8"></textarea>
           <p class="mut small">Les anciennes saisies gardent le nom de machine utilisé au moment de la saisie.</p></div>
         <div><span class="lbl">Machines avec check-lists silane</span><div class="chips" id="p_sil" role="group" aria-label="Machines avec check-lists silane"></div></div>
-        <div><label for="p_interv">Intervenants maintenance, un par ligne</label><textarea id="p_interv" rows="6" placeholder="ex : Ahmed – électricien&#10;Youssef – mécanicien&#10;Sous-traitant X"></textarea>
+        <div><label for="p_interv" id="p_interv_l">Intervenants maintenance, un par ligne</label><textarea id="p_interv" rows="6" placeholder="ex : Ahmed – électricien&#10;Youssef – mécanicien&#10;Sous-traitant X"></textarea>
           <p class="mut small">Ils apparaissent en boutons dans les pannes et les arrêts préventifs. Tu peux en cocher plusieurs.</p></div>
         <div><h3>Planning des arrêts préventifs</h3>
           <p class="mut small">Coche les machines arrêtées chaque jour. « Une seule, au choix » : une seule de ces machines s'arrête ce jour-là (ex. lundi MONOSIL ou MONOSIL2, mardi l'autre).</p>

@@ -46,6 +46,15 @@ service cloud.firestore {
       allow write: if ym.matches('^[0-9]{4}-[0-9]{2}$') && mine(m);
     }
 
+    // Liste personnelle des intervenants maintenance : chaque agent écrit la sienne.
+    match /prefs/{uid} {
+      allow read: if active() && (request.auth.uid == uid || admin());
+      allow write: if active() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['intervenants', 'updatedAt'])
+        && request.resource.data.intervenants is list
+        && request.resource.data.intervenants.size() <= 60;
+    }
+
     // Photos des bons de travail.
     match /photos/{pid} {
       allow read, delete: if resource != null && mine(resource.data.m);
