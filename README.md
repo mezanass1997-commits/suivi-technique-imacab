@@ -41,6 +41,15 @@ L'administrateur choisit en haut ce qu'il regarde : ses machines, toutes les mac
 
 Dans l'ancienne version, **Paramètres** > **Télécharger une sauvegarde (.json)**. Dans cette application, **Paramètres** > **Importer une sauvegarde**. Les anciens noms `MONOSIL1`, `DRUM TWISTER 1` et `DRUM TWISTER 2` deviennent `MONOSIL`, `DR TWISTER` et `DR TWISTER 2`. Les photos ne sont pas dans la sauvegarde.
 
+## 4 bis. Importer les fichiers Excel du système
+
+**Paramètres** > **Importer les fichiers du système** : choisir un ou plusieurs fichiers `.xlsx` sortis du système.
+- « Intervention - intervenant » : une panne par **Numéro** (les lignes d'un même numéro, une par intervenant, sont regroupées). Date de création = Date Demande ; Type Int. (CURATIF, AMELIOR, ADAP_TR_NF, PREV_PLAN, PREV_N_PLA, CONSO, COURBE) ; PANNE = description ; TRAVAUX = action ; intervenants = Nom Agent Maint. ; Date réception remplie = bon soldé à cette date ; ANNULE = annulé.
+- « Indicateur défauts par machine » : un jour de défauts par ligne (Total, Nbr Bobine, types de défauts en lignes de détail à compléter).
+- Chaque saisie va sur sa machine, donc chez l'agent de cette machine ; les machines hors base (ou hors du compte d'un agent) sont ignorées.
+- Réimporter met à jour sans doubler (même numéro, ou même machine et même jour) et garde ce qui a été ajouté dans l'application.
+- Le fichier est lu dans le navigateur par un petit lecteur qui ne prend que les valeurs (aucune formule ni macro). Il n'est envoyé nulle part.
+
 ## 5. Mot de passe oublié
 
 Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Dans la console Firebase > **Authentication** > **Users**, supprime l'utilisateur (si la création de comptes est fermée, rajoute-le aussitôt avec **Add user** et un nouveau mot de passe), puis recrée le compte dans l'application avec le même identifiant et ce mot de passe. Ses saisies restent (elles sont rangées par machine).

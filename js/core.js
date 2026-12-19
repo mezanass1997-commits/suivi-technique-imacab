@@ -24,7 +24,7 @@ const PREV_OK = /^(Réalisé|Partiel)/;
 /* suivi des NC : mineure ou majeure, chacune comptée à part */
 const GRAV_NC = ['Mineur', 'Majeur'];
 /* panne : type d'intervention et état du bon de travail */
-const TYPES_INT = ['Curative', 'Amélioration', 'Adap TR', 'Prév plan', 'Prév non plan'];
+const TYPES_INT = ['Curative', 'Amélioration', 'Adap TR', 'Prév plan', 'Prév non plan', 'Conso', 'Courbe'];
 const ETATS_BON = ['En cours', 'Reporté', 'Soldé'];
 /* états des premières versions -> états actuels ('Annulé' reste tel quel sur les anciennes saisies) */
 const OLD_ETAT = { 'Émis': 'En cours', 'Réémis': 'Reporté' };
@@ -441,7 +441,7 @@ function buildDeck(PptxGenJS, c) {
   if (BN.length) {
     const sol = BN.filter(r => r.etatBon === 'Soldé').length, rem = BN.filter(r => nReem(r)).length;
     const ref = per.b < today() ? per.b : today();
-    const late = r => isOpen(r) && (r.prevu || r.date) < ref;
+    const late = r => isOpen(r) && !!r.prevu && r.prevu < ref;
     paged('Suivi des pannes : ' + plural(BN.length, 'bon') + ', ' + plural(sol, 'soldé') + ', ' + fmtN(bOuv) + ' encore ouvert' + (bOuv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'reporté') : ''), 'Pannes',
       ['N° BT', 'Créé le', 'Soldé le', 'Machine', 'Type', 'Description de la panne', 'Reports', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
       [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.etatBon === 'Soldé' ? fr(r.dateSolde) : '', r.machine, r.typeInt || '', trunc([r.nature, r.description].filter(Boolean).join(' – '), 90), nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
@@ -626,6 +626,117 @@ function sampleRecords(endDate, machines, plan) {
   return out;
 }
 
+/* ---------- import of the Excel files of the company system ----------
+   Read with a small reader of our own (the zip comes from JSZip): only values, no formula or macro is run. */
+const xmlText = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
+const colIdx = ref => { let n = 0; for (const ch of ref || '') n = n * 26 + ch.charCodeAt(0) - 64; return ref ? n - 1 : -1; };
+const tText = x => xmlText([...String(x).replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => m[1]).join(''));
+async function readXlsx(JSZip, data) {
+  const z = await JSZip.loadAsync(data), file = p => z.file(p) ? z.file(p).async('string') : Promise.resolve('');
+  const ss = [...(await file('xl/sharedStrings.xml')).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => tText(m[1]));
+  const wb = await file('xl/workbook.xml'), rels = await file('xl/_rels/workbook.xml.rels');
+  const target = rid => { const m = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map(x => x[0]).find(x => x.includes('Id="' + rid + '"')), t = m && /\bTarget="([^"]*)"/.exec(m); return t ? (t[1].startsWith('/') ? t[1].slice(1) : 'xl/' + t[1].replace(/^\.\//, '')) : ''; };
+  const out = [];
+  for (const sm of [...wb.matchAll(/<sheet\b[^>]*>/g)].slice(0, 30)) {
+    const x = await file(target((/\br:id="([^"]*)"/.exec(sm[0]) || [])[1])); if (!x) continue;
+    const rows = [];
+    for (const rm of x.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      const rn = +((/\br="(\d+)"/.exec(rm[1]) || [])[1] || rows.length + 1) - 1, row = [];
+      if (!(rn >= 0 && rn < 100000)) continue;
+      for (const cm of (rm[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const a = cm[1], body = cm[2] || '', ci = colIdx((/\br="([A-Z]{1,3})\d*"/.exec(a) || [])[1]), t = (/\bt="([^"]*)"/.exec(a) || [])[1] || 'n', v = (/<v>([\s\S]*?)<\/v>/.exec(body) || [])[1];
+        const val = t === 's' ? (v === undefined ? null : ss[+v] ?? '') : t === 'inlineStr' ? tText(body) : t === 'str' || t === 'e' ? (v === undefined ? null : xmlText(v)) : t === 'b' ? v === '1' : v === undefined || v === '' ? null : +v;
+        row[ci >= 0 && ci < 1000 ? ci : row.length] = val;
+      }
+      rows[rn] = row;
+    }
+    out.push({ name: xmlText((/\bname="([^"]*)"/.exec(sm[0]) || [])[1] || ''), rows: Array.from(rows, r => r || []) });
+  }
+  return out;
+}
+const normH = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/* Excel date (serial number, or text dd/mm/yyyy) -> yyyy-mm-dd */
+const xlDate = v => {
+  if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v ?? '').trim()) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? '').trim());
+  return !m ? '' : m[1].length === 4 ? m[1] + '-' + m[2] + '-' + m[3] : m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]);
+};
+/* machine names of the system file -> names of the machine base (spaces and case ignored) */
+const machKey = s => String(s ?? '').toUpperCase().replace(/\s+/g, '');
+const machineMatcher = names => { const m = new Map(names.map(n => [machKey(n), n])); Object.entries(ALIAS).forEach(([a, b]) => { if (m.has(machKey(b))) m.set(machKey(a), m.get(machKey(b))); }); return s => m.get(machKey(s)) || ''; };
+/* type of intervention codes of the system */
+const TYPE_SYS = { CURATIF: 'Curative', AMELIOR: 'Amélioration', ADAP_TR: 'Adap TR', ADAP_TR_NF: 'Adap TR', PREV_PLAN: 'Prév plan', PREV_PLA: 'Prév plan', PREV_N_PLA: 'Prév non plan', PREV_N_PLAN: 'Prév non plan', CONSO: 'Conso', COURBE: 'Courbe' };
+const idPart = s => machKey(s).replace(/[^A-Z0-9]/g, '_').slice(0, 30);
+const cap = s => String(s).toLowerCase().replace(/(^|[\s/-])\S/g, x => x.toUpperCase());
+/* « Intervention - intervenant »: one line per intervenant, so the lines of one Numéro make one panne (bon) */
+function sysInterventions(rows) {
+  const hi = rows.findIndex(r => r.some(c => normH(c) === 'numero') && r.some(c => normH(c) === 'machine'));
+  if (hi < 0) return null;
+  const H = rows[hi].map(normH), col = (...k) => H.findIndex(h => k.includes(h));
+  const C = { num: col('numero'), date: col('date demande'), mach: col('machine'), type: col('type int', 'type intervention'), rec: col('date reception'), panne: col('panne'), trav: col('travaux'), agent: col('nom agent maint', 'nom agent maintenance'), etat: col('etat') };
+  if (C.date < 0 || C.mach < 0) return null;
+  const by = new Map(), get = (r, i) => i < 0 ? '' : String(r[i] ?? '').replace(/\s+/g, ' ').trim();
+  for (const r of rows.slice(hi + 1)) {
+    const n = get(r, C.num); if (!/^\d{1,12}$/.test(n)) continue;
+    const g = by.get(n) || { n, date: '', mach: '', type: '', rec: '', panne: '', trav: [], agents: [], etats: [] };
+    const d = xlDate(r[C.date]), rc = C.rec < 0 ? '' : xlDate(r[C.rec]);
+    if (d && (!g.date || d < g.date)) g.date = d;
+    if (rc && rc > g.rec) g.rec = rc;
+    g.mach = g.mach || get(r, C.mach); g.type = g.type || get(r, C.type).toUpperCase();
+    const pn = get(r, C.panne) || get(r, C.panne + 1); if (pn.length > g.panne.length) g.panne = pn;
+    [[g.trav, get(r, C.trav)], [g.agents, get(r, C.agent)], [g.etats, get(r, C.etat).toUpperCase()]].forEach(([a, v]) => { if (v && !a.includes(v)) a.push(v); });
+    by.set(n, g);
+  }
+  return [...by.values()].filter(g => g.date).map(g => {
+    const ann = g.etats.length && g.etats.every(e => e.startsWith('ANNUL')), sol = !ann && !!g.rec;
+    return { id: 'gm' + g.n, type: 'bon', date: g.date, machine: g.mach, bt: g.n, typeInt: TYPE_SYS[g.type] || (g.type ? cap(g.type.replace(/_/g, ' ')) : ''),
+      description: (g.panne || '(sans description)').slice(0, 2000), action: g.trav.join(' / ').slice(0, 2000), intervenant: g.agents.join(', ').slice(0, 300),
+      etatBon: ann ? 'Annulé' : sol ? 'Soldé' : 'En cours', dateSolde: sol ? (g.rec < g.date ? g.date : g.rec) : '' };
+  });
+}
+/* « Indicateur défauts par machine »: per day, défauts by type, total, bobines (taux = total / bobines) */
+function sysDefauts(rows) {
+  const out = [];
+  rows.forEach((r, i) => {
+    const H = r.map(normH), iT = H.indexOf('total'), iB = H.findIndex(h => /^(nbr?|nombre)( de)? bobines?$/.test(h));
+    if (iT < 0 || iB < 0) return;
+    let mach = '';
+    for (let k = i; k >= Math.max(0, i - 5) && !mach; k--) { const rr = rows[k], ti = rr.findIndex(c => /indicateur defauts? par machine/.test(normH(c))); if (ti >= 0) mach = rr.slice(ti + 1).map(c => String(c ?? '').trim()).find(Boolean) || ''; }
+    const types = [];
+    for (let k = i + 1; k < rows.length; k++) {
+      const rr = rows[k], h0 = rr.findIndex(c => c !== null && c !== undefined && String(c).trim() !== '');
+      if (h0 < 0) continue;
+      if (normH(rr[h0]) === 'total' || rr.some(c => normH(c) === 'nbr bobine')) break;
+      const date = xlDate(rr[h0]); if (!date || h0 >= iT) continue;
+      if (!types.length) for (let c = h0 + 1; c < iT; c++) if (String(r[c] ?? '').trim()) types.push([c, cap(String(r[c]).trim())]);
+      const tot = num(rr[iT]), bob = num(rr[iB]); if (!tot && !bob) continue;
+      const lines = types.flatMap(([c, t]) => Array.from({ length: Math.min(200, Math.max(0, Math.round(num(rr[c])))) }, () => ({ a: '', b: '', t, m: '', o: '' })));
+      out.push({ id: 'gd' + idPart(mach) + date.replace(/-/g, ''), type: 'defm', date, machine: mach, nbBobines: String(bob), nbDefauts: String(tot),
+        details: lines.length === tot && lines.length <= 200 && lines.length ? JSON.stringify(lines) : '', observations: lines.length !== tot ? types.map(([c, t]) => num(rr[c]) ? t + ' ×' + num(rr[c]) : '').filter(Boolean).join(' · ') : '' });
+    }
+  });
+  return out.length ? out : null;
+}
+/* every sheet of every file: what it is, and the entries found */
+const sysParse = sheets => sheets.map(sh => { const iv = sysInterventions(sh.rows), df = iv ? null : sysDefauts(sh.rows); return { name: sh.name, kind: iv ? 'interventions' : df ? 'defauts' : '', recs: iv || df || [] }; });
+/* keep what was added in the application (photo, nature, report…) when the system gives the same entry again */
+function sysMerge(imp, ex) {
+  if (!ex) return imp;
+  if (imp.type === 'bon') {
+    const n = Object.assign({}, ex, imp, { action: imp.action || ex.action || '', intervenant: imp.intervenant || ex.intervenant || '', typeInt: imp.typeInt || ex.typeInt || '' });
+    if (imp.etatBon === 'En cours' && ex.etatBon) { n.etatBon = ex.etatBon; n.dateSolde = ex.dateSolde || ''; }
+    return n;
+  }
+  const n = Object.assign({}, ex, imp, { observations: imp.observations || ex.observations || '' });
+  const old = defLines(ex.details), nw = defLines(imp.details);
+  if (old.some(l => l.a || l.b || l.m || l.o)) {
+    if (!nw.length) { n.details = ex.details; n.nbDefauts = ex.nbDefauts; }
+    else { const used = new Set(); n.details = JSON.stringify(nw.map(l => { const k = old.findIndex((o, j) => !used.has(j) && o.t.toLowerCase() === l.t.toLowerCase()); if (k < 0) return l; used.add(k); return old[k]; })); }
+  }
+  return n;
+}
+
 /* machine base pasted from Excel (columns Zone, Agent technique, Machine). Rows with no agent (N/A) are skipped. */
 function parseBase(text) {
   const rows = [], skipped = [], dup = [], bad = [], seen = new Map();
@@ -646,4 +757,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { defLines, defTypes, tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { readXlsx, sysParse, sysInterventions, sysDefauts, sysMerge, machineMatcher, xlDate, defLines, defTypes, tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

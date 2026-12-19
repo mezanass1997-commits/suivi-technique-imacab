@@ -385,6 +385,15 @@ input.ro{background:var(--so);color:var(--mu)}
         <li>Ouvre-la et connecte-toi avec ton identifiant et ton mot de passe.</li>
       </ol>
     </div>
+    <div class="panel stackv" id="pa_sys">
+      <h2>Importer les fichiers du système</h2>
+      <p>Fichiers Excel sortis du système : « Intervention - intervenant » (pannes et bons) et « Indicateur défauts par machine » (défauts). Tu peux en choisir plusieurs à la fois.</p>
+      <div class="acts"><label class="file" id="sys_l">Choisir les fichiers Excel (.xlsx)<input type="file" id="sys_in" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple></label></div>
+      <div id="sys_prev" class="bsum"></div>
+      <div class="acts"><button type="button" class="pri" id="sys_go" hidden>Importer</button></div>
+      <p class="msg" id="sys_msg" role="status"></p>
+      <p class="mut small">Chaque ligne va sur sa machine, donc chez l'agent technique de cette machine. Les machines qui ne sont pas dans la base sont ignorées. Importer à nouveau un fichier met à jour les saisies déjà importées (même N° de bon, même machine et même jour) sans les doubler, et garde ce qui a été ajouté dans l'application (photo, nature, report, détail des bobines).</p>
+    </div>
     <div class="panel stackv">
       <h2>Données et sauvegarde</h2>
       <p id="p_info"></p>

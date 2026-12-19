@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const VIEWS = ['saisie', 'interventions', 'journal', 'tableau', 'rapports', 'parametres'];
-const LIBS = { ppt: ['vendor/pptxgen.bundle.js', 'PptxGenJS'], xls: ['vendor/xlsx.mini.min.js', 'XLSX'] };
+const LIBS = { ppt: ['vendor/pptxgen.bundle.js', 'PptxGenJS'], xls: ['vendor/xlsx.mini.min.js', 'XLSX'], zip: ['vendor/pptxgen.bundle.js', 'JSZip'] };
 const LS = 'suiviTechnique.demo.v1', Y0 = 2025;
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation', XLSXT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -649,7 +649,7 @@ function renderInterv() {
   $('#iv_m').innerHTML = '<option value="">Toutes</option>' + machineList().map(m => `<option${m === f.m ? ' selected' : ''}>${esc(m)}</option>`).join('');
   $('#iv_t').value = f.t;
   const base = all().filter(r => IVT.includes(r.type)), open = base.filter(isOpen);
-  const B = open.filter(r => r.type === 'bon'), late = r => r.type === 'bon' && (r.prevu || r.date) < t;
+  const B = open.filter(r => r.type === 'bon'), late = r => r.type === 'bon' && !!r.prevu && r.prevu < t;
   const done = base.filter(r => !isOpen(r) && closedOn(r) >= addD(t, -14)).sort((a, b) => closedOn(b).localeCompare(closedOn(a)));
   const K = [['Pannes ouvertes', B.length, B.length ? 'warn' : '', 'bon en cours ou reporté'], ['Pannes en retard', B.filter(late).length, B.some(late) ? 'hot' : '', 'date prévue dépassée'],
     ['Bons reportés', B.filter(r => nReem(r)).length, '', 'au moins une fois'], ['Préventifs non faits', open.filter(r => r.type === 'prev').length, ''],
@@ -1028,6 +1028,64 @@ $('#duf').addEventListener('submit', async e => {
   try { await commit(fbWrite(b => b.update(FB.doc(fb.db, 'users', du.uid), v))); $('#dlgU').close(); toast('Compte mis à jour'); }
   catch (err) { $('#duerr').textContent = 'Pas enregistré : ' + errMsg(err); }
   finally { $('#duok').disabled = false; }
+});
+
+/* ----- import des fichiers Excel du système (interventions, défauts par machine) ----- */
+let sysPending = null;
+const agentOf = m => (BASE.find(b => b.m === m) || {}).a || '';
+const sysSig = r => JSON.stringify(Object.keys(r).filter(k => !['updatedAt', 'updatedBy', 'createdAt', 'by', 'statut', 'taux'].includes(k)).sort().map(k => [k, r[k] ?? '']));
+$('#sys_in').addEventListener('change', async e => {
+  const files = [...e.target.files].slice(0, 10), out = $('#sys_msg'), prev = $('#sys_prev'); e.target.value = '';
+  out.className = 'msg'; out.textContent = 'Lecture des fichiers…'; prev.innerHTML = ''; $('#sys_go').hidden = true; sysPending = null;
+  try {
+    const JSZip = await lib('zip'), found = [];
+    for (const f of files) {
+      if (f.size > 20e6) throw new Error(f.name + ' : fichier trop lourd');
+      let res;
+      try { res = sysParse(await readXlsx(JSZip, await f.arrayBuffer())); } catch (x) { throw new Error(f.name + ' : pas un fichier Excel .xlsx lisible'); }
+      res.filter(r => r.kind).forEach(r => found.push(Object.assign({ file: f.name }, r)));
+    }
+    if (!found.length) throw new Error('aucun tableau reconnu (« Intervention - intervenant » ou « Indicateur défauts par machine »)');
+    const match = machineMatcher(LOCAL() ? S.machines : ME.role === 'admin' ? baseMachines() : ME.machines), keep = [], away = new Map();
+    found.forEach(g => g.recs.forEach(r => { const m = match(r.machine); if (!m || !canWrite(m)) { const k = r.machine || '(sans machine)'; away.set(k, (away.get(k) || 0) + 1); } else keep.push(Object.assign({}, r, { machine: m })); }));
+    const nb = t => keep.filter(r => r.type === t).length, per = new Map();
+    keep.forEach(r => { const a = LOCAL() ? '' : agentOf(r.machine) || '(sans agent)'; const o = per.get(a) || { bon: 0, defm: 0 }; o[r.type]++; per.set(a, o); });
+    const dates = a => { const d = a.map(r => r.date).sort(); return d.length ? ' du ' + fr(d[0]) + ' au ' + fr(d[d.length - 1]) : ''; };
+    const awayL = [...away].sort((a, b) => b[1] - a[1]);
+    prev.innerHTML = '<ul>' + found.map(g => `<li>${esc(g.file)} : ${g.kind === 'interventions' ? `<b>${fmtN(g.recs.length)}</b> bons d'intervention` : `<b>${fmtN(g.recs.length)}</b> jours de défauts (${esc([...new Set(g.recs.map(r => r.machine))].join(', '))})`}${esc(dates(g.recs))}</li>`).join('') + '</ul>'
+      + `<p>À importer${LOCAL() ? '' : ME.role === 'admin' ? ' (machines de la base)' : ' (tes machines)'} : <b>${fmtN(nb('bon'))}</b> pannes et <b>${fmtN(nb('defm'))}</b> jours de défauts.</p>`
+      + (LOCAL() || per.size < 2 ? '' : '<ul>' + [...per].sort().map(([a, o]) => `<li><b>${esc(a)}</b> : ${o.bon} pannes · ${o.defm} jours de défauts</li>`).join('') + '</ul>')
+      + (awayL.length ? `<p class="mut small">Ignorées (machine hors ${LOCAL() || ME.role === 'admin' ? 'base' : 'de ton compte'}) : ${fmtN(awayL.reduce((s, x) => s + x[1], 0))} lignes, machines ${esc(awayL.slice(0, 15).map(x => x[0]).join(', '))}${awayL.length > 15 ? ' et ' + (awayL.length - 15) + ' autres' : ''}.</p>` : '');
+    if (!keep.length) { out.textContent = 'Rien à importer pour ' + (LOCAL() || ME.role === 'admin' ? 'les machines de la base.' : 'tes machines.'); return; }
+    sysPending = keep; out.textContent = ''; $('#sys_go').hidden = false; $('#sys_go').textContent = 'Importer ' + fmtN(keep.length) + ' saisies';
+  } catch (err) { out.className = 'msg bad'; out.textContent = 'Import impossible : ' + errMsg(err); }
+});
+$('#sys_go').addEventListener('click', async e => {
+  const list = sysPending, out = $('#sys_msg'), btn = e.currentTarget; if (!list) return;
+  btn.disabled = true; out.className = 'msg'; out.textContent = 'Lecture des saisies déjà enregistrées…';
+  try {
+    /* entries already saved: read the month documents concerned, also those not on screen */
+    const ex = new Map();
+    if (LOCAL()) recs.forEach((r, id) => ex.set(id, r));
+    else {
+      const pairs = [...new Set(list.map(r => r.machine + '|' + r.date.slice(0, 7)))];
+      for (let i = 0; i < pairs.length; i += 20) await Promise.all(pairs.slice(i, i + 20).map(async k => {
+        const [m, ym] = k.split('|'), d = await FB.getDoc(monthRef(m, ym));
+        Object.entries(d.exists() ? d.data().r || {} : {}).forEach(([id, x]) => { const s = ID_RE.test(id) && safeRec(x); if (s) ex.set(id, normalize(Object.assign(s, { id, machine: m }))); });
+      }));
+    }
+    let add = 0, upd = 0, same = 0; const put_ = [];
+    list.forEach(r => {
+      const old = ex.get(r.id), n = normalize(sysMerge(Object.assign({}, r), old ? Object.assign({}, old) : null));
+      if (old && sysSig(n) === sysSig(old)) { same++; return; }
+      if (old) { upd++; n.createdAt = old.createdAt || iso(); n.by = old.by || ''; } else { add++; n.createdAt = iso(); n.by = ME ? ME.nom : ''; }
+      n.updatedAt = iso(); put_.push(n);
+    });
+    for (let i = 0; i < put_.length; i += 200) { out.textContent = 'Importation… ' + Math.min(i + 200, put_.length) + '/' + put_.length; await putMany(put_.slice(i, i + 200)); }
+    out.textContent = `Import terminé : ${add} nouvelle(s) saisie(s), ${upd} mise(s) à jour, ${same} déjà à jour.`;
+    sysPending = null; btn.hidden = true;
+  } catch (err) { out.className = 'msg bad'; out.textContent = 'Import interrompu : ' + errMsg(err) + ' (tu peux relancer, rien ne sera doublé).'; }
+  btn.disabled = false;
 });
 
 /* ----- mon compte : mot de passe ----- */
