@@ -48,6 +48,7 @@ Dans l'ancienne version, **Paramètres** > **Télécharger une sauvegarde (.json
 - « Indicateur défauts par machine » : un jour de défauts par ligne (Total, Nbr Bobine, types de défauts en lignes de détail à compléter).
 - Chaque saisie va sur sa machine, donc chez l'agent de cette machine ; les machines hors base (ou hors du compte d'un agent) sont ignorées.
 - Ce qui est déjà dans l'application est gardé et mis à jour, jamais doublé : un bon avec le même N° sur la même machine (saisi à la main ou importé), ou le même jour de défauts d'une machine, est la même saisie. Ce qui a été ajouté dans l'application reste. Les doublons trouvés sont fusionnés dans la saisie la plus ancienne et supprimés.
+- Les intervenants maintenance (Nom Agent Maint.) des machines importées sont ajoutés à la liste des intervenants (liste de la zone pour l'administrateur, liste de l'agent pour un agent).
 - Le fichier est lu dans le navigateur par un petit lecteur qui ne prend que les valeurs (aucune formule ni macro). Il n'est envoyé nulle part.
 
 ## 5. Mot de passe oublié
@@ -78,9 +79,9 @@ Ce que fait l'application :
 
 ## 6 ter. Rapport PowerPoint
 
-Ordre du rapport : couverture, synthèse (cartes et tableau par machine, évolution du mois, Pareto des pannes, taux de défauts de la zone = total des défauts ÷ total des bobines, planning préventif), puis une partie par machine (résumé, évolution, Pareto des pannes, courbe du taux de défauts et Pareto des défauts ou des NC, bons, défauts par jour et détail, NC, réclamations, essais et écarts), et le plan d'actions à la fin.
+Ordre du rapport : couverture, synthèse (cartes et tableau par machine, évolution du mois, Pareto des pannes, taux de défauts = total des défauts ÷ total des bobines, par agent technique avec son objectif, planning préventif), puis une partie par machine (résumé, évolution, Pareto des pannes, courbe du taux de défauts et Pareto des défauts ou des NC, bons, défauts par jour et détail, NC, réclamations, essais et écarts, plan d'actions de la machine).
 
-**Paramètres** > **Objectif du taux de défauts (%)** : au-dessus, le taux s'affiche en rouge et les courbes montrent la ligne de l'objectif.
+**Paramètres** > **Objectif du taux de défauts par agent technique (%)** (et un objectif de la zone pour le total et pour un agent sans objectif) : au-dessus, le taux s'affiche en rouge et les courbes montrent la ligne de l'objectif.
 
 ## 7. Application Android (APK)
 

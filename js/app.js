@@ -28,7 +28,7 @@ const myPrefs = () => (ME && PREFS.get(ME.uid)) || {};
 const myI = () => cleanList(myPrefs().intervenants);
 const prefRef = () => FB.doc(fb.db, 'prefs', ME.uid);
 const cleanNames = t => [...new Set(String(t || '').split('\n').map(x => x.replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
-let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null };
+let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null, objTaux: '', objAgents: {} };
 const logoNow = () => S.logo || DEF_LG;
 let logoDraft; /* undefined: unchanged; null: back to the IMACAB logo; object: new logo not saved yet */
 const cleanList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : [];
@@ -177,7 +177,7 @@ const lsSave = () => {
   catch (e) { throw new Error('stockage du navigateur plein ou bloqué'); }
 };
 function startLocal() {
-  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.objTaux = cleanObj(S.objTaux); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.objTaux = cleanObj(S.objTaux); S.objAgents = cleanObjMap(S.objAgents); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
   catch (e) { note("Le stockage du navigateur n'est pas accessible : les saisies ne seront pas gardées."); }
   ME = null; setMode('local');
   try { localStorage.setItem('suiviTechnique.demoOn', '1'); } catch (e) { /* private mode */ }
@@ -267,7 +267,7 @@ function subscribeShared() {
   const fail = k => e => { synced.add(k); showStatus(); note('Erreur de la base (' + k + ') : ' + errMsg(e)); };
   unsubs.push(watch(FB.doc(fb.db, 'config/settings'), true, s => {
     const v = s.exists() ? s.data() : {};
-    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo), objTaux: cleanObj(v.objTaux) });
+    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo), objTaux: cleanObj(v.objTaux), objAgents: cleanObjMap(v.objAgents) });
     if (!s.metadata.fromCache) synced.add('settings');
     showLogo(); renderSettings(); renderData(); if (!ui.edit) refreshForm(); showStatus();
   }, fail('paramètres')));
@@ -701,11 +701,11 @@ function renderBoard() {
   const top = [...st.rows].sort((x, y) => y.pannes - x.pannes)[0];
   $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), overObj(st.defNb, st.defBob), (st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi') + (S.objTaux ? ' · objectif ' + objTxt(S.objTaux) : '')], ['NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), overObj(st.defNb, st.defBob, objScope(S.machines)), (st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi') + (objScope(S.machines) ? ' · objectif ' + objTxt(objScope(S.machines)) : '')], ['NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n${overObj(r.defNb, r.defBob) ? ' late' : ''}">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n${overObj(r.defNb, r.defBob, objOf(r.m)) ? ' late' : ''}">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
@@ -745,7 +745,7 @@ $('#r_ppt').addEventListener('click', async e => {
   try {
     const P = await lib('ppt');
     const sc = LOCAL() ? { agent: S.agent, zones: [] } : SC;
-    const deck = buildDeck(P, { per, recs: src.filter(r => r.date >= per.a && r.date <= per.b), prev: src.filter(r => r.date >= per.pa && r.date <= per.pb), all: src, machines: S.machines, zones: sc.zones, plan: planFor(S.machines), logo: logoNow(), agent: sc.agent, entete: S.entete, objTaux: S.objTaux });
+    const deck = buildDeck(P, { per, recs: src.filter(r => r.date >= per.a && r.date <= per.b), prev: src.filter(r => r.date >= per.pa && r.date <= per.pb), all: src, machines: S.machines, zones: sc.zones, plan: planFor(S.machines), logo: logoNow(), agent: sc.agent, entete: S.entete, objTaux: S.objTaux, objAgents: S.objAgents, agentOf: m => LOCAL() ? '' : agentOf(m) });
     const raw = await deck.write({ outputType: 'arraybuffer' });
     const blob = window.JSZip ? await zipNoDirs(window.JSZip, raw, 'blob') : new Blob([raw], { type: PPTX });
     const name = per.file + fileTag() + (ui.sample ? '_EXEMPLE' : '') + '.pptx';
@@ -760,7 +760,7 @@ $('#r_xls').addEventListener('click', async e => {
   btn.disabled = true; rmsg("Préparation de l'Excel…");
   try {
     const X = await lib('xls');
-    const data = buildXlsx(X, src.filter(r => r.date >= per.a && r.date <= per.b), S.machines, S.objTaux);
+    const data = buildXlsx(X, src.filter(r => r.date >= per.a && r.date <= per.b), S.machines, m => objOf(m));
     const name = per.file.replace('Rapport', 'Suivi') + fileTag() + (ui.sample ? '_EXEMPLE' : '') + '.xlsx';
     await saveFile(name, new Blob([data], { type: XLSXT }));
     rmsg(name + ' est prêt.');
@@ -782,6 +782,7 @@ function renderSettings(force) {
   $('#p_agent').value = S.agent || '';
   $('#p_ent').value = S.entete || '';
   $('#p_obj').value = S.objTaux ? String(S.objTaux).replace('.', ',') : '';
+  renderObjA();
   $('#p_mach').value = S.machines.join('\n');
   $('#p_interv').value = S.intervenants.join('\n');
   const ms = zoneMachines();
@@ -815,6 +816,7 @@ function renderMe() {
   const P = planFor(ME.machines), J = p => JOURS[p.d - 1] + ' : ' + p.ms.join(p.one ? ' ou ' : ' et ');
   $('#me_info').innerHTML = `<p><b>${esc(ME.nom)}</b> · identifiant <b>${esc(ME.login)}</b> · ${ME.role === 'admin' ? 'administrateur' : 'agent technique'}</p>`
     + `<p>${ME.machines.length ? 'Mes machines : ' + esc(ME.machines.join(', ')) : ME.role === 'admin' ? 'Aucune machine à ton nom dans la base (tu vois toutes les machines comme administrateur).' : "Aucune machine à ton nom dans la base : demande à l'administrateur."}</p>`
+    + (ME.machines.length && objScope(ME.machines) ? `<p>Mon objectif de taux de défauts : <b>${esc(objTxt(objScope(ME.machines)))}</b></p>` : '')
     + (P.length ? `<p class="mut small">Mes arrêts préventifs :</p><ul class="pv-ro">${P.map(p => `<li>${esc(J(p))}</li>`).join('')}</ul>` : '');
 }
 const LOGO_MSG = $('#p_logo_msg').textContent;
@@ -905,6 +907,7 @@ $('#me_plan_reset').addEventListener('click', e => saveMyPlan(null, e.currentTar
 /* new machine base: redraw the machine lists of the settings, keeping what is ticked */
 function refreshZoneLists() {
   if (!isAdmin()) return;
+  renderObjA(readObjA());
   const ms = zoneMachines();
   renderPlan(ms, $('#p_plan select') ? readPlan(true) : S.plan);
 }
@@ -918,7 +921,7 @@ $('#p_save').addEventListener('click', async () => {
   const plan = readPlan().map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
   const iv = cleanNames($('#p_interv').value);
   const logo = logoDraft !== undefined ? logoDraft : S.logo;
-  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null, objTaux: cleanObj($('#p_obj').value) };
+  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null, objTaux: cleanObj($('#p_obj').value), objAgents: L ? {} : readObjA() };
   const prev = S;
   try {
     if (L) { S = Object.assign({}, S, zone, { agent: $('#p_agent').value.trim().slice(0, 80), machines: ms }); lsSave(); }
@@ -1033,7 +1036,21 @@ $('#duf').addEventListener('submit', async e => {
 
 /* ----- import des fichiers Excel du système (interventions, défauts par machine) ----- */
 let sysPending = null;
-const overObj = (d, b) => !!S.objTaux && b > 0 && tauxOf(d, b) > S.objTaux;
+/* the maintenance people of the imported bons go into the list of intervenants (zone list for the administrator, own list for an agent) */
+const sysNames = list => [...new Set(list.filter(r => r.type === 'bon').flatMap(r => splitNames(r.intervenant)).map(n => n.replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+const curNames = () => !LOCAL() && ME && ME.role !== 'admin' && myI().length ? myI() : S.intervenants;
+/* objective of the rate of défauts: the one of the agent technique of the machine, else the one of the zone */
+const objOf = m => (!LOCAL() && S.objAgents[agentOf(m)]) || S.objTaux || 0;
+const objScope = ms => { const a = [...new Set(ms.map(m => LOCAL() ? '' : agentOf(m)))]; return a.length === 1 && a[0] ? S.objAgents[a[0]] || S.objTaux || 0 : S.objTaux || 0; };
+const overObj = (d, b, o) => !!o && b > 0 && tauxOf(d, b) > o;
+/* settings: one objective per agent technique of the machine base */
+const agentsBase = () => [...new Set(BASE.map(b => b.a).filter(Boolean))].sort();
+function renderObjA(v = S.objAgents) {
+  const ag = LOCAL() ? [] : agentsBase();
+  $('#p_objA_w').hidden = !ag.length;
+  $('#p_objA').innerHTML = ag.map(a => `<label class="oa"><span>${esc(a)}</span><input data-a="${esc(a)}" inputmode="decimal" autocomplete="off" value="${v[a] ? esc(String(v[a]).replace('.', ',')) : ''}" placeholder="zone"></label>`).join('');
+}
+const readObjA = () => Object.fromEntries([...document.querySelectorAll('#p_objA input')].map(i => [i.dataset.a, cleanObj(i.value)]).filter(x => x[1] !== ''));
 const agentOf = m => (BASE.find(b => b.m === m) || {}).a || '';
 $('#sys_in').addEventListener('change', async e => {
   const files = [...e.target.files].slice(0, 10), out = $('#sys_msg'), prev = $('#sys_prev'); e.target.value = '';
@@ -1058,6 +1075,8 @@ $('#sys_in').addEventListener('change', async e => {
       + (LOCAL() || per.size < 2 ? '' : '<ul>' + [...per].sort().map(([a, o]) => `<li><b>${esc(a)}</b> : ${o.bon} pannes · ${o.defm} jours de défauts</li>`).join('') + '</ul>')
       + (awayL.length ? `<p class="mut small">Ignorées (machine hors ${LOCAL() || ME.role === 'admin' ? 'base' : 'de ton compte'}) : ${fmtN(awayL.reduce((s, x) => s + x[1], 0))} lignes, machines ${esc(awayL.slice(0, 15).map(x => x[0]).join(', '))}${awayL.length > 15 ? ' et ' + (awayL.length - 15) + ' autres' : ''}.</p>` : '');
     if (!keep.length) { out.textContent = 'Rien à importer pour ' + (LOCAL() || ME.role === 'admin' ? 'les machines de la base.' : 'tes machines.'); return; }
+    const nn = sysNames(keep), nw = nn.filter(n => !curNames().includes(n));
+    if (nn.length) prev.insertAdjacentHTML('beforeend', `<p>Intervenants maintenance trouvés : <b>${nn.length}</b>${nw.length ? `, dont <b>${nw.length}</b> à ajouter à ${LOCAL() || ME.role === 'admin' ? 'la liste de la zone' : 'ta liste'}` : ', déjà tous dans la liste'}.</p>`);
     sysPending = keep; out.textContent = ''; $('#sys_go').hidden = false; $('#sys_go').textContent = 'Importer ' + fmtN(keep.length) + ' saisies';
   } catch (err) { out.className = 'msg bad'; out.textContent = 'Import impossible : ' + errMsg(err); }
 });
@@ -1084,7 +1103,20 @@ $('#sys_go').addEventListener('click', async e => {
         ...P.del.map(d => b => { b.update(monthRef(d.machine, d.date), new FB.FieldPath('r', d.id), FB.deleteField()); if (d.photo && d.photo.startsWith('F:')) b.delete(FB.doc(fb.db, 'photos', d.photo.slice(2))); })];
       for (let i = 0; i < ops.length; i += 200) { out.textContent = 'Importation… ' + Math.min(i + 200, ops.length) + '/' + ops.length; const b = FB.writeBatch(fb.db); ops.slice(i, i + 200).forEach(f => f(b)); await commit(b); }
     }
-    out.textContent = `Import terminé : ${P.add} nouvelle(s) saisie(s), ${P.upd} mise(s) à jour, ${P.same} déjà à jour, ${P.dup} doublon(s) supprimé(s).`;
+    /* intervenants: add the new names to the list */
+    const cur = curNames(), nw = sysNames(list).filter(n => !cur.includes(n));
+    let ni = '';
+    if (nw.length) {
+      const L2 = [...cur, ...nw];
+      try {
+        if (LOCAL()) { S.intervenants = L2.slice(0, 150); lsSave(); }
+        else if (ME.role === 'admin') { await commit(fbWrite(b => b.set(FB.doc(fb.db, 'config/settings'), { intervenants: L2.slice(0, 150), updatedAt: iso() }, { merge: true }))); S.intervenants = L2.slice(0, 150); }
+        else { await commit(fbWrite(b => b.set(prefRef(), { intervenants: L2.slice(0, 60), updatedAt: iso() }, { merge: true }))); PREFS.set(ME.uid, Object.assign({}, myPrefs(), { intervenants: L2.slice(0, 60) })); }
+        ni = ' ' + nw.length + ' intervenant(s) ajouté(s) à ' + (LOCAL() || ME.role === 'admin' ? 'la liste de la zone' : 'ta liste') + '.';
+        refreshForm();
+      } catch (x) { ni = ' Intervenants non ajoutés : ' + errMsg(x) + '.'; }
+    }
+    out.textContent = `Import terminé : ${P.add} nouvelle(s) saisie(s), ${P.upd} mise(s) à jour, ${P.same} déjà à jour, ${P.dup} doublon(s) supprimé(s).` + ni;
     sysPending = null; btn.hidden = true;
   } catch (err) { out.className = 'msg bad'; out.textContent = 'Import interrompu : ' + errMsg(err) + ' (tu peux relancer, rien ne sera doublé).'; }
   btn.disabled = false;

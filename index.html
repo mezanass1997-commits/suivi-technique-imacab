@@ -158,6 +158,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 .ok{color:var(--ok)}.warnt{color:var(--am)}
 .pv-ro{margin:0;padding-left:20px}
 input.ro{background:var(--so);color:var(--mu)}
+.obja{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:4px}.obja label{font-weight:500;margin:0}.obja label span{display:block;font-size:13px;margin-bottom:3px}
 .defl .dlines{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
 .dline{display:grid;grid-template-columns:1.2fr .9fr 2fr .8fr 1.1fr 44px;gap:8px;align-items:end;padding:8px;border:1px solid var(--ln);border-radius:8px;background:var(--so)}
 .dline label{margin:0;font-weight:500;font-size:12px;color:var(--mu)}.dline label span{display:block;margin-bottom:3px}
@@ -326,8 +327,10 @@ input.ro{background:var(--so);color:var(--mu)}
         <h2>Paramètres de la zone</h2>
         <div id="pa_agent"><label for="p_agent">Nom de l'agent technique (couverture du rapport)</label><input id="p_agent" autocomplete="name"></div>
         <div><label for="p_ent">Entête des rapports</label><input id="p_ent"></div>
-        <div><label for="p_obj">Objectif du taux de défauts (%)</label><input id="p_obj" inputmode="decimal" placeholder="ex : 2" autocomplete="off">
-          <p class="mut small">Au-dessus de l'objectif, le taux s'affiche en rouge (tableau de bord, rapport) et la courbe montre la ligne de l'objectif.</p></div>
+        <div id="p_objA_w"><span class="lbl">Objectif du taux de défauts par agent technique (%)</span><div id="p_objA" class="obja"></div>
+          <p class="mut small">Le taux d'un agent = total des défauts de ses machines ÷ total de leurs bobines. Au-dessus de l'objectif, le taux s'affiche en rouge (tableau de bord, rapport) et la courbe montre la ligne de l'objectif.</p></div>
+        <div><label for="p_obj">Objectif du taux de défauts de la zone (%)</label><input id="p_obj" inputmode="decimal" placeholder="ex : 2" autocomplete="off">
+          <p class="mut small">Pour le total de la zone, et pour un agent qui n'a pas son objectif.</p></div>
         <div><span class="lbl">Logo des rapports et de l'application</span>
           <div class="phw"><img id="p_logo_img" alt="Logo actuel"><label class="file">Changer le logo (PNG ou JPEG)<input type="file" id="p_logo_in" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="p_logo_rm" hidden>Revenir au logo IMACAB</button></div>
           <p class="mut small" id="p_logo_msg">Il apparaît en haut à droite de chaque slide, sur la page de garde et dans l'entête de l'application.</p></div>
