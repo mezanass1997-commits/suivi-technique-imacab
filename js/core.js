@@ -38,7 +38,8 @@ const T = {
     { k: 'nbBobines', l: 'Total des bobines', t: 'num', req: 1 },
     { k: 'nbDefauts', l: 'Total des défauts', t: 'num', req: 1 },
     { k: 'taux', l: 'Taux de défauts (%)', t: 'num', ro: 1 },
-    { k: 'observations', l: 'Détail des défauts / observations', t: 'area', ph: 'ex : 3 spark, 2 diamètre, 1 aspect surface' }] },
+    { k: 'details', l: 'Détail des défauts : une ligne par défaut (une bobine peut avoir plusieurs défauts)', t: 'defl' },
+    { k: 'observations', l: 'Observations', t: 'area' }] },
   nc: { label: 'Défaut NC', plural: 'Défauts NC', m: 1, color: '#d97706', resp: '', f: [
     { k: 'of', l: 'OF', t: 'text' },
     { k: 'article', l: 'Article', t: 'text' },
@@ -152,7 +153,7 @@ const safeRec = raw => {
     let v = raw[k];
     if (typeof v === 'number' && isFinite(v)) v = String(v);
     if (typeof v !== 'string') continue;
-    v = v.slice(0, 10000);
+    v = v.slice(0, k === 'details' ? 40000 : 10000);
     if (DATE_K.includes(k) && !DATE_RE.test(v)) v = '';
     if (TIME_K.includes(k) && !/^\d{2}:\d{2}(:\d{2})?$/.test(v)) v = '';
     o[k] = v;
@@ -191,13 +192,18 @@ const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const fmtH = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60); };
 const isOpen = r => r.type === 'defm' ? false : r.type === 'silane' ? r.resultat === 'Non conforme' && r.statut !== 'Clôturé' : r.statut !== 'Clôturé';
 const sum = (a, k) => a.reduce((s, r) => s + num(r[k]), 0);
+/* détail du suivi des défauts : [{ a: article, b: n° bobine, t: type de défaut, m: métrage, o: opérateur }], gardé en texte JSON */
+const DEFL_K = [['a', 'Article', 60], ['b', 'N° bobine', 40], ['t', 'Type de défaut', 60], ['m', 'Métrage (m)', 12], ['o', 'Opérateur', 40]];
+const defLines = v => { let a; try { a = JSON.parse(v || '[]'); } catch (e) { return []; }
+  return Array.isArray(a) ? a.filter(x => x && typeof x === 'object').slice(0, 200).map(x => Object.fromEntries(DEFL_K.map(([k, , n]) => [k, (typeof x[k] === 'string' || typeof x[k] === 'number' ? String(x[k]) : '').trim().slice(0, n)]))) : []; };
+const defTypes = lines => countBy(lines, 't').map(([t, n]) => t + (n > 1 ? ' ×' + n : '')).join(' · ');
 /* taux de défauts en % (défauts ÷ bobines), une décimale */
 const tauxOf = (d, b) => b > 0 ? Math.round(d / b * 1000) / 10 : null;
 const tauxTxt = (d, b) => b > 0 ? String(tauxOf(d, b)).replace('.', ',') + ' %' : '–';
 const countBy = (a, k) => { const m = new Map(); a.forEach(r => { const v = r[k] || 'Non renseigné'; m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((x, y) => y[1] - x[1]); };
 const subj = r => r.type === 'silane' ? ['Check-list ' + (r.checklist || '').toLowerCase() + ' : ' + (r.resultat || ''), r.pointsNC, r.description].filter(Boolean).join(' – ')
   : r.type === 'bon' ? [r.bt && 'BT ' + r.bt, r.description].filter(Boolean).join(' : ')
-  : r.type === 'defm' ? [fmtN(num(r.nbDefauts)) + ' défauts / ' + fmtN(num(r.nbBobines)) + ' bobines', r.observations].filter(Boolean).join(' – ')
+  : r.type === 'defm' ? [fmtN(num(r.nbDefauts)) + ' défauts / ' + fmtN(num(r.nbBobines)) + ' bobines', defTypes(defLines(r.details)), r.observations].filter(Boolean).join(' – ')
   : r.type === 'nc' ? [r.gravite && 'NC ' + r.gravite.toLowerCase(), r.description].filter(Boolean).join(' : ')
   : r.type === 'prev' ? r.description || [r.arret === 'Non' ? 'Machine non arrêtée' + (r.instruction === 'Oui' ? ', instruction temporaire' : ', sans instruction temporaire') : 'Préventif ' + (r.realise || '').toLowerCase(), r.instructionTxt, r.raison].filter(Boolean).join(' – ')
   : r.description || '';
@@ -268,6 +274,7 @@ function deckPlan(recs, hasPrev, hasBon) {
   if (hasBon || st.P.length) out.push('Suivi des pannes : bons en cours, reportés, soldés');
   if (hasPrev || st.Q.length) out.push('Arrêts préventifs : prévu / réalisé');
   if (st.D.length) out.push('Suivi des défauts : taux par machine');
+  if (st.D.some(r => defLines(r.details).length)) out.push('Suivi des défauts : détail par bobine');
   if (st.N.length) out.push('Défauts NC : graphiques', 'Défauts NC : détail');
   if (st.R.length) out.push('Réclamations');
   if (st.E.length) out.push('Essais');
@@ -472,10 +479,14 @@ function buildDeck(PptxGenJS, c) {
     const days = per.kind === 'hebdo' ? [...new Set(st.D.map(r => r.date))].sort().map(d => ({ lab: fr(d).slice(0, 5), a: d, b: d })) : weeksOf(per);
     const dv = days.map(w => { const a = st.D.filter(r => r.date >= w.a && r.date <= w.b); return { lab: w.lab, t: tauxOf(sum(a, 'nbDefauts'), sum(a, 'nbBobines')) || 0 }; });
     chart(s, dv.map(x => x.lab), [dv.map(x => x.t)], { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: per.kind === 'hebdo' ? 'Taux de défauts par jour (%)' : 'Taux de défauts par semaine (%)', colors: [NV], extra: pctOpt });
-    paged('Suivi des défauts par machine', 'Suivi des défauts', ['Machine', 'Total bobines', 'Total défauts', 'Taux de défauts', 'Détail des défauts / observations'],
-      rows.map(r => [{ text: r.m, o: { bold: true } }, fmtN(r.defBob), fmtN(r.defNb), { text: tauxTxt(r.defNb, r.defBob), o: { bold: true } }, trunc(st.D.filter(x => x.machine === r.m && x.observations).map(x => fr(x.date).slice(0, 5) + ' : ' + x.observations).join(' · '), 200)])
+    const mD = m => st.D.filter(x => x.machine === m), mL = m => mD(m).flatMap(x => defLines(x.details));
+    paged('Suivi des défauts par machine', 'Suivi des défauts', ['Machine', 'Total bobines', 'Total défauts', 'Taux de défauts', 'Types de défauts / observations'],
+      rows.map(r => [{ text: r.m, o: { bold: true } }, fmtN(r.defBob), fmtN(r.defNb), { text: tauxTxt(r.defNb, r.defBob), o: { bold: true } }, trunc([defTypes(mL(r.m)), ...mD(r.m).filter(x => x.observations).map(x => fr(x.date).slice(0, 5) + ' : ' + x.observations)].filter(Boolean).join(' · '), 200)])
         .concat([[{ text: 'Total', o: { bold: true } }, { text: fmtN(st.defBob), o: { bold: true } }, { text: fmtN(st.defNb), o: { bold: true } }, { text: tauxTxt(st.defNb, st.defBob), o: { bold: true } }, '']]),
       [2.3, 1.4, 1.4, 1.4, 5.63]);
+    const L = st.D.flatMap(x => defLines(x.details).map(l => [x.date, x.machine, l.a, l.b, l.t, l.m, l.o])).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[3].localeCompare(b[3], 'fr', { numeric: true })).map(l => [fr(l[0]), ...l.slice(1)]);
+    if (L.length) paged('Détail des défauts : ' + plural(L.length, 'défaut') + ' sur ' + plural(new Set(L.map(l => l[1] + '|' + l[3])).size, 'bobine'), 'Suivi des défauts',
+      ['Date', 'Machine', 'Article', 'N° bobine', 'Type de défaut', 'Métrage (m)', 'Opérateur'], L, [1.1, 1.6, 2.2, 1.5, 2.6, 1.1, 2.03]);
   }
 
   /* NC */
@@ -560,13 +571,15 @@ function buildXlsx(XLSX, recs, machines) {
     const aoa = [fs.map(f => f.l), ...rows.map(r => fs.map(f => {
       const v = r[f.k];
       if (v === undefined || v === null || v === '') return '';
-      return f.t === 'num' ? num(v) : f.t === 'date' ? fr(v) : f.t === 'photo' ? 'Oui' : String(v);
+      return f.t === 'num' ? num(v) : f.t === 'date' ? fr(v) : f.t === 'photo' ? 'Oui' : f.t === 'defl' ? defTypes(defLines(v)) : String(v);
     }))];
     if (t === 'bon') { aoa[0].push('Nombre de reports'); rows.forEach((r, i) => aoa[i + 1].push(nReem(r))); }
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = aoa[0].map((_, i) => { const f = fs[i]; return { wch: !f ? 12 : f.t === 'area' ? 42 : f.k === 'machine' ? 20 : 14 }; });
     XLSX.utils.book_append_sheet(wb, ws, T[t].plural.slice(0, 31));
   });
+  const DL = recs.filter(r => r.type === 'defm').sort(byDate).flatMap(r => defLines(r.details).map(l => [fr(r.date), r.poste || '', r.machine, l.a, l.b, l.t, l.m === '' ? '' : num(l.m), l.o]));
+  if (DL.length) { const ws = XLSX.utils.aoa_to_sheet([['Date', 'Poste', 'Machine', 'Article', 'N° bobine', 'Type de défaut', 'Métrage (m)', 'Opérateur'], ...DL]); ws['!cols'] = [12, 10, 20, 22, 14, 26, 12, 20].map(wch => ({ wch })); XLSX.utils.book_append_sheet(wb, ws, 'Détail des défauts'); }
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }
 
@@ -616,7 +629,9 @@ function sampleRecords(endDate, machines, plan, silane) {
   for (let x = addD(endDate, -40); x <= endDate; x = addD(x, 1)) {
     if (pd(x).getDay() === 0) continue;
     lines.slice(0, 3).forEach(m => { const b = 80 + Math.floor(rnd() * 180), d = Math.floor(rnd() * 10);
-      mk('defm', x, { machine: m, nbBobines: String(b), nbDefauts: String(d), observations: d > 6 ? pick(['Spark sur 2 bobines', 'Diamètre hors tolérance', 'Aspect surface']) : '' }); normalize(out[out.length - 1]); });
+      const art = pick(['U-1000 R2V 3x2,5', 'H07V-U 1,5', 'XLPE 1x240']), op = pick(['Opérateur A', 'Opérateur B', 'Opérateur C']), bob = [];
+      const L = Array.from({ length: d }, () => { if (!bob.length || rnd() < 0.6) bob.push('B' + (2000 + Math.floor(rnd() * 900))); return { a: art, b: pick(bob), t: pick(T.nc.f.find(f => f.k === 'defaut').o.slice(0, 7)), m: String(10 + Math.floor(rnd() * 900)), o: op }; });
+      mk('defm', x, { machine: m, nbBobines: String(b), nbDefauts: String(d), details: L.length ? JSON.stringify(L) : '' }); normalize(out[out.length - 1]); });
   }
   return out;
 }
@@ -641,4 +656,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { defLines, defTypes, tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

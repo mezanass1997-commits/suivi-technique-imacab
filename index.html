@@ -158,6 +158,12 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 .ok{color:var(--ok)}.warnt{color:var(--am)}
 .pv-ro{margin:0;padding-left:20px}
 input.ro{background:var(--so);color:var(--mu)}
+.defl .dlines{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.dline{display:grid;grid-template-columns:1.2fr .9fr 2fr .8fr 1.1fr 44px;gap:8px;align-items:end;padding:8px;border:1px solid var(--ln);border-radius:8px;background:var(--so)}
+.dline label{margin:0;font-weight:500;font-size:12px;color:var(--mu)}.dline label span{display:block;margin-bottom:3px}
+.dline input{min-height:40px;font-size:15px}
+.dline .rm{min-height:40px;width:40px;padding:0;font-size:20px}
+@media(max-width:700px){.dline{grid-template-columns:1fr 1fr}.dline .rm{width:100%}}
 @media(max-width:600px){.hd p{display:none}.brand img{height:46px}}
 </style><script src="js/head.js"></script></head>
 <body class="noauth">

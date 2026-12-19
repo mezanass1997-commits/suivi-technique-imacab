@@ -384,6 +384,19 @@ function fieldHTML(f, v) {
   const h = fieldHTML0(f, v);
   return f.when ? h.replace(/^<(div|fieldset)/, `$& data-when="${f.when[0]}" data-is="${esc(f.when[1])}"`) : h;
 }
+/* suivi des défauts : lignes article / n° bobine / type de défaut / métrage / opérateur */
+const DEF_TYPES = () => T.nc.f.find(x => x.k === 'defaut').o;
+const deflRow = (l = {}) => `<div class="dline">${DEFL_K.map(([k, lab]) => `<label><span>${lab}</span><input data-c="${k}" value="${esc(l[k] || '')}"${k === 't' ? ' list="deftypes"' : k === 'm' ? ' inputmode="decimal"' : ''}></label>`).join('')}<button type="button" class="rm" data-rm aria-label="Retirer ce défaut">×</button></div>`;
+const deflRead = () => [...document.querySelectorAll('#f_details .dline')].map(d => Object.fromEntries(DEFL_K.map(([k]) => [k, d.querySelector(`[data-c="${k}"]`).value.trim()]))).filter(l => DEFL_K.some(([k]) => l[k]));
+/* with detail lines, the total of défauts is their number */
+function syncDefl() {
+  if (ui.type !== 'defm' || !$('#f_details')) return;
+  const n = deflRead().length, t = $('#f_nbDefauts');
+  t.readOnly = n > 0; t.classList.toggle('ro', n > 0);
+  if (n) t.value = n;
+  $('#f_details_msg').textContent = n ? 'Total des défauts = ' + n + ' ligne' + (n > 1 ? 's' : '') + ' du détail.' : 'Sans détail, écris le total des défauts à la main.';
+  const x = tauxOf(num(t.value), num($('#f_nbBobines').value)); $('#f_taux').value = x === null ? '' : x;
+}
 function fieldHTML0(f, v) {
   const id = 'f_' + f.k, req = f.req ? ' required aria-required="true"' : '', star = f.req ? ' <b class="rq" aria-hidden="true">*</b>' : '';
   v = v ?? '';
@@ -400,6 +413,8 @@ function fieldHTML0(f, v) {
     return `<div>${lab}<select id="${id}"${req}><option value=""></option>${o.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`;
   }
   if (f.t === 'photo') return `<div class="full"><span class="lbl">${esc(f.l)}</span><input type="hidden" id="${id}" value="${esc(v)}"><div class="phw"><img id="${id}_img" alt="Photo" hidden><label class="file" id="${id}_lb">Prendre ou choisir une photo<input type="file" id="${id}_in" accept="image/*"></label><button type="button" id="${id}_rm" hidden>Retirer la photo</button></div><p class="mut small" id="${id}_msg">${esc(photoNote())}</p></div>`;
+  if (f.t === 'defl') return `<fieldset class="full defl" id="${id}"><legend>${esc(f.l)}</legend><div class="dlines">${defLines(v).map(deflRow).join('')}</div>`
+    + `<datalist id="deftypes">${DEF_TYPES().map(x => `<option value="${esc(x)}">`).join('')}</datalist><button type="button" id="${id}_add">+ Ajouter un défaut</button><p class="mut small" id="${id}_msg"></p></fieldset>`;
   if (f.t === 'area') return `<div class="full">${lab}<textarea id="${id}" rows="3"${req} placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
   const type = { num: 'number', time: 'time', date: 'date', text: 'text' }[f.t];
   const extra = f.ro ? ' readonly tabindex="-1" class="ro"' : f.t === 'num' ? ' inputmode="decimal" min="0" step="any"' : f.k === 'date' ? ` min="${Y0}-01-01" max="${today()}"` : '';
@@ -409,6 +424,7 @@ function readForm() {
   const o = {};
   allFields(ui.type).forEach(f => {
     if (f.t === 'machine') { const r = document.querySelector('input[name=machine]:checked'); o.machine = r ? r.value : ''; }
+    else if (f.t === 'defl') { const L = deflRead(); o[f.k] = L.length ? JSON.stringify(L) : ''; }
     else if (f.t === 'people' && document.getElementById('f_' + f.k + '_x')) {
       const box = document.getElementById('f_' + f.k);
       o[f.k] = [...[...box.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value), ...splitNames(document.getElementById('f_' + f.k + '_x').value)].join(', ');
@@ -429,6 +445,7 @@ function renderForm(v = {}) {
   $('#fcancel').hidden = $('#fdel').hidden = !ui.edit;
   $('#ferr').textContent = '';
   applyWhen();
+  syncDefl();
   showFormPhoto();
   renderDay();
 }
@@ -470,6 +487,7 @@ $('#fields').addEventListener('input', e => {
     const a = $('#f_debut').value, b = $('#f_fin').value;
     if (a && b) { const m = (+b.slice(0, 2) * 60 + +b.slice(3, 5)) - (+a.slice(0, 2) * 60 + +a.slice(3, 5)); $('#f_duree').value = m < 0 ? m + 1440 : m; }
   }
+  if (e.target.closest('#f_details')) syncDefl();
   if ((id === 'f_nbBobines' || id === 'f_nbDefauts') && ui.type === 'defm') { const t = tauxOf(num($('#f_nbDefauts').value), num($('#f_nbBobines').value)); $('#f_taux').value = t === null ? '' : t; }
   if (id === 'f_resultat' && ui.type === 'silane') $('#f_statut').value = e.target.value === 'Non conforme' ? 'Ouvert' : 'Clôturé';
   if ((id === 'f_arret' || id === 'f_realise') && ui.type === 'prev') $('#f_statut').value = $('#f_arret').value === 'Oui' && $('#f_realise').value === 'Réalisé' ? 'Clôturé' : 'Ouvert';
@@ -492,6 +510,13 @@ $('#fields').addEventListener('change', async e => {
   } catch (err) { msg.textContent = 'Photo non ajoutée : ' + errMsg(err); }
 });
 $('#fields').addEventListener('click', e => {
+  if (e.target.id === 'f_details_add') {
+    const box = $('#f_details .dlines'), last = deflRead().slice(-1)[0] || {};
+    if (box.children.length >= 200) return;
+    box.insertAdjacentHTML('beforeend', deflRow({ a: last.a, b: last.b, o: last.o })); /* same bobine can have several défauts */
+    box.lastElementChild.querySelector(last.b ? '[data-c="t"]' : '[data-c="a"]').focus(); syncDefl(); return;
+  }
+  if (e.target.closest('#f_details [data-rm]')) { e.target.closest('.dline').remove(); syncDefl(); return; }
   if (e.target.id === 'f_photo_rm') { dropPend(); $('#f_photo').value = ''; $('#f_photo_msg').textContent = photoNote(); showFormPhoto(); }
   if (e.target.id === 'f_photo_img') viewPhoto($('#f_photo').value, pend && pend.url);
 });
@@ -501,6 +526,7 @@ $('#f').addEventListener('submit', async e => {
   document.querySelectorAll('#fields [aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
   if (v.date && (v.date > today() || v.date < Y0 + '-01-01')) miss.push({ k: 'date', l: 'Date (pas dans le futur)' });
   if (ui.type === 'defm' && v.nbBobines && !(num(v.nbBobines) > 0)) miss.push({ k: 'nbBobines', l: 'Total des bobines (plus de 0)' });
+  if (ui.type === 'defm') { const L = defLines(v.details); L.forEach((l, i) => { if (!l.t) miss.push({ k: 'details', l: 'Détail ligne ' + (i + 1) + ' : type de défaut' }); }); if (L.length) v.nbDefauts = String(L.length); }
   if (v.dateSolde && (v.dateSolde > today() || v.dateSolde < v.date)) miss.push({ k: 'dateSolde', l: 'Soldé le (entre la date du bon et aujourd’hui)' });
   if (miss.length) {
     miss.forEach(f => document.getElementById('f_' + f.k)?.setAttribute('aria-invalid', 'true'));
@@ -1049,7 +1075,7 @@ $('#b_imp').addEventListener('change', async e => {
     const r0 = x && typeof x === 'object' ? fromPanne(Object.assign({}, x)) : x; /* old 'panne' records become pannes with their bon */
     if (!r0 || typeof r0 !== 'object' || !isType(r0.type) || !/^[\w-]{3,40}$/.test(String(r0.id)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r0.date)) || +r0.date.slice(0, 4) < Y0 || +r0.date.slice(0, 4) > y1) { skip++; continue; }
     const r = { id: String(r0.id), type: r0.type, createdAt: String(r0.createdAt || ''), updatedAt: String(r0.updatedAt || '') };
-    allFields(r.type).forEach(f => { if (r0[f.k] !== undefined && r0[f.k] !== null) r[f.k] = String(r0[f.k]).slice(0, 2000); });
+    allFields(r.type).forEach(f => { if (r0[f.k] !== undefined && r0[f.k] !== null) r[f.k] = String(r0[f.k]).slice(0, f.t === 'defl' ? 40000 : 2000); });
     if (r0.by) r.by = String(r0.by).slice(0, 60);
     if (r.photo && !r.photo.startsWith('F:') && !LOCAL()) r.photo = '';
     const m0 = String(r.machine || '').trim(), m = ALIAS[m0] && (!known || known.has(ALIAS[m0])) && !(known && known.has(m0)) ? ALIAS[m0] : m0;
