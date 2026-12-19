@@ -81,7 +81,7 @@ const planFor = ms => planSources().flatMap(s => normPlan(s.plan).map(p => ({ ..
   .map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length).sort((a, b) => a.d - b.d);
 const tag = t => `<span class="tag" style="--c:${T[t].color}">${esc(T[t].label)}</span>`;
 const stat = r => `<span class="st ${!isOpen(r) ? 'c' : r.statut === 'En cours' ? 'e' : 'o'}">${esc(etatOf(r) || (isOpen(r) ? 'Ouvert' : ''))}</span>`;
-const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'reporté ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
+const qty = r => [r.type === 'prev' && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'reporté ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
 const closeLbl = r => r.type === 'bon' ? 'Solder' : 'Clôturer';
 const iso = () => new Date().toISOString();
 /* inside the Android application (APK), the page gets a small bridge to save files on the phone */
@@ -672,15 +672,14 @@ function renderBoard() {
   document.querySelectorAll('#tb_per button').forEach(x => x.setAttribute('aria-pressed', x.dataset.p === ui.tb));
   const st = stats(all().filter(r => r.date >= a && r.date <= b), S.machines), pp = prevPlan(planFor(S.machines), all(), a, b);
   $('#tb_lab').textContent = lab + ' · du ' + fr(a) + ' au ' + fr(b);
-  const top = [...st.rows].sort((x, y) => y.arret - x.arret)[0];
-  $('#tb_find').textContent = st.P.length ? fmtH(st.arret) + " d'arrêt sur " + st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête'
+  const top = [...st.rows].sort((x, y) => y.pannes - x.pannes)[0];
+  $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ["Temps d'arrêt", fmtH(st.arret), 1], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
-  const mx = Math.max(1, ...st.rows.map(r => r.arret));
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td><div class="bar"><i style="width:${Math.round(100 * r.arret / mx)}%"></i><span>${r.arret ? fmtH(r.arret) : '0'}</span></div></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
