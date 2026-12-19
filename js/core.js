@@ -30,7 +30,7 @@ const TYPES_INT = ['Curative', 'Amélioration', 'Adap TR', 'Prév plan', 'Prév 
 const ETATS_BON = ['En cours', 'Reporté', 'Soldé'];
 /* états des premières versions -> états actuels ('Annulé' reste tel quel sur les anciennes saisies) */
 const OLD_ETAT = { 'Émis': 'En cours', 'Réémis': 'Reporté' };
-const NATURES = ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Autre'];
+const NATURES = ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Chaudronnerie', 'Autre'];
 
 const T = {
   nc: { label: 'Défaut NC', plural: 'Défauts NC', m: 1, color: '#d97706', resp: '', f: [
