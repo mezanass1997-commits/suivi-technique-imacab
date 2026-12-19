@@ -87,7 +87,7 @@ const iso = () => new Date().toISOString();
 /* inside the Android application (APK), the page gets a small bridge to save files on the phone */
 const APK = window.SuiviAndroid && typeof window.SuiviAndroid.version === 'function' ? window.SuiviAndroid : null;
 
-/* ---------- photos (pannes, défauts NC, réclamations, écarts) ---------- */
+/* ---------- photos (pannes, NC, réclamations, écarts) ---------- */
 let pend = null; /* pend: photo chosen in the form, not saved yet */
 const urlCache = new Map();
 const idbOpen = () => new Promise((ok, ko) => {
@@ -384,7 +384,7 @@ function fieldHTML(f, v) {
   const h = fieldHTML0(f, v);
   return f.when ? h.replace(/^<(div|fieldset)/, `$& data-when="${f.when[0]}" data-is="${esc(f.when[1])}"`) : h;
 }
-/* suivi des défauts : lignes article / n° bobine / type de défaut / métrage / opérateur */
+/* défauts : lignes article / n° bobine / type de défaut / métrage / opérateur */
 const DEF_TYPES = () => T.nc.f.find(x => x.k === 'defaut').o;
 const deflRow = (l = {}) => `<div class="dline">${DEFL_K.map(([k, lab]) => `<label><span>${lab}</span><input data-c="${k}" value="${esc(l[k] || '')}"${k === 't' ? ' list="deftypes"' : k === 'm' ? ' inputmode="decimal"' : ''}></label>`).join('')}<button type="button" class="rm" data-rm aria-label="Retirer ce défaut">×</button></div>`;
 const deflRead = () => [...document.querySelectorAll('#f_details .dline')].map(d => Object.fromEntries(DEFL_K.map(([k]) => [k, d.querySelector(`[data-c="${k}"]`).value.trim()]))).filter(l => DEFL_K.some(([k]) => l[k]));
@@ -545,7 +545,7 @@ $('#f').addEventListener('submit', async e => {
     }
     const rec = Object.assign({}, old || { id: newId(), createdAt: new Date().toISOString() }, v, { type: ui.type });
     await put(rec, old);
-    toast(old ? 'Modification enregistrée' : T[ui.type].label + (T[ui.type].m ? ' enregistré' : ' enregistrée'));
+    toast(old ? 'Modification enregistrée' : T[ui.type].saved || T[ui.type].label + (T[ui.type].m ? ' enregistré' : ' enregistrée'));
     if (rec.type === 'prev' && rec.arret !== 'Non') {
       const mates = normPlan(S.plan).filter(p => p.one && p.ms.includes(rec.machine)).flatMap(p => p.ms).filter(m => m !== rec.machine);
       const clash = all().find(r => r.id !== rec.id && r.type === 'prev' && r.arret !== 'Non' && r.date === rec.date && mates.includes(r.machine));
@@ -700,8 +700,8 @@ function renderBoard() {
   $('#tb_lab').textContent = lab + ' · du ' + fr(a) + ' au ' + fr(b);
   const top = [...st.rows].sort((x, y) => y.pannes - x.pannes)[0];
   $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
-    : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), 0, st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi'], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
+    : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), 0, st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi'], ['NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');

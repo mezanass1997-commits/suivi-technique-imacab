@@ -21,7 +21,7 @@ const normPlan = v => {
   return out.sort((a, b) => a.d - b.d);
 };
 const PREV_OK = /^(Réalisé|Partiel)/;
-/* défaut NC : mineur ou majeur, chacun compté à part */
+/* suivi des NC : mineure ou majeure, chacune comptée à part */
 const GRAV_NC = ['Mineur', 'Majeur'];
 /* panne : type d'intervention et état du bon de travail */
 const TYPES_INT = ['Curative', 'Amélioration', 'Adap TR', 'Prév plan', 'Prév non plan'];
@@ -31,14 +31,14 @@ const OLD_ETAT = { 'Émis': 'En cours', 'Réémis': 'Reporté' };
 const NATURES = ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Chaudronnerie', 'Autre'];
 
 const T = {
-  /* suivi des défauts par machine : total des défauts / total des bobines du jour = taux (ce ne sont pas des NC) */
-  defm: { label: 'Suivi des défauts', plural: 'Suivi des défauts', m: 1, color: '#7c3aed', resp: '', noStat: 1, f: [
+  /* défauts par machine : total des défauts / total des bobines du jour = taux (ce ne sont pas des NC) */
+  defm: { label: 'Défauts', plural: 'Défauts', saved: 'Défauts enregistrés', m: 1, color: '#7c3aed', resp: '', noStat: 1, f: [
     { k: 'nbBobines', l: 'Total des bobines', t: 'num', req: 1 },
     { k: 'nbDefauts', l: 'Total des défauts', t: 'num', req: 1 },
     { k: 'taux', l: 'Taux de défauts (%)', t: 'num', ro: 1 },
     { k: 'details', l: 'Détail des défauts : une ligne par défaut (une bobine peut avoir plusieurs défauts)', t: 'defl' },
     { k: 'observations', l: 'Observations', t: 'area' }] },
-  nc: { label: 'Défaut NC', plural: 'Défauts NC', m: 1, color: '#d97706', resp: '', f: [
+  nc: { label: 'Suivi des NC', plural: 'Suivi des NC', m: 1, color: '#d97706', resp: '', f: [
     { k: 'of', l: 'OF', t: 'text' },
     { k: 'article', l: 'Article', t: 'text' },
     { k: 'touret', l: 'N° touret / bobine', t: 'text' },
@@ -184,7 +184,7 @@ const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const fmtH = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60); };
 const isOpen = r => r.type === 'defm' ? false : r.statut !== 'Clôturé';
 const sum = (a, k) => a.reduce((s, r) => s + num(r[k]), 0);
-/* détail du suivi des défauts : [{ a: article, b: n° bobine, t: type de défaut, m: métrage, o: opérateur }], gardé en texte JSON */
+/* détail des défauts : [{ a: article, b: n° bobine, t: type de défaut, m: métrage, o: opérateur }], gardé en texte JSON */
 const DEFL_K = [['a', 'Article', 60], ['b', 'N° bobine', 40], ['t', 'Type de défaut', 60], ['m', 'Métrage (m)', 12], ['o', 'Opérateur', 40]];
 const defLines = v => { let a; try { a = JSON.parse(v || '[]'); } catch (e) { return []; }
   return Array.isArray(a) ? a.filter(x => x && typeof x === 'object').slice(0, 200).map(x => Object.fromEntries(DEFL_K.map(([k, , n]) => [k, (typeof x[k] === 'string' || typeof x[k] === 'number' ? String(x[k]) : '').trim().slice(0, n)]))) : []; };
@@ -264,9 +264,9 @@ function deckPlan(recs, hasPrev, hasBon) {
   if (st.P.length) out.push('Pannes : graphiques');
   if (hasBon || st.P.length) out.push('Suivi des pannes : bons en cours, reportés, soldés');
   if (hasPrev || st.Q.length) out.push('Arrêts préventifs : prévu / réalisé');
-  if (st.D.length) out.push('Suivi des défauts : taux par machine');
-  if (st.D.some(r => defLines(r.details).length)) out.push('Suivi des défauts : détail par bobine');
-  if (st.N.length) out.push('Défauts NC : graphiques', 'Défauts NC : détail');
+  if (st.D.length) out.push('Défauts : taux par machine');
+  if (st.D.some(r => defLines(r.details).length)) out.push('Défauts : détail par bobine');
+  if (st.N.length) out.push('Suivi des NC : graphiques', 'Suivi des NC : détail');
   if (st.R.length) out.push('Réclamations');
   if (st.E.length) out.push('Essais');
   if (st.X.length) out.push('Écarts de tournée : graphique', 'Écarts de tournée : détail');
@@ -359,7 +359,7 @@ function buildDeck(PptxGenJS, c) {
     tx(s, per.kind === 'hebdo' ? 'Rapport hebdomadaire' : 'Rapport mensuel', { x: 0.9, y: 2.4, w: 11.5, h: 0.45, fontSize: 18, bold: true, color: pale });
     tx(s, "Rapport d'agent technique", { x: 0.9, y: 2.82, w: 11.5, h: 0.9, fontSize: 44, bold: true, color: WH });
     tx(s, per.label + ' · ' + per.range, { x: 0.9, y: 3.72, w: 11.5, h: 0.55, fontSize: 24, color: 'C7D2FE' });
-    [[fmtN(st.P.length), plural(st.P.length, 'panne').replace(/^\S+ /, '')], [fmtN(st.N.length), st.N.length > 1 ? 'défauts NC' : 'défaut NC'], [fmtN(bOuv), bOuv > 1 ? 'pannes encore ouvertes' : 'panne encore ouverte'], [fmtN(st.X.length), st.X.length > 1 ? 'écarts de tournée' : 'écart de tournée']]
+    [[fmtN(st.P.length), plural(st.P.length, 'panne').replace(/^\S+ /, '')], [fmtN(st.N.length), 'NC'], [fmtN(bOuv), bOuv > 1 ? 'pannes encore ouvertes' : 'panne encore ouverte'], [fmtN(st.X.length), st.X.length > 1 ? 'écarts de tournée' : 'écart de tournée']]
       .forEach(([v, l], i) => {
         tx(s, v, { x: 0.9 + i * 2.95, y: 4.55, w: 2.8, h: 0.75, fontSize: 36, bold: true, color: WH });
         tx(s, l, { x: 0.9 + i * 2.95, y: 5.3, w: 2.8, h: 0.4, fontSize: 14, color: 'E0E7FF' });
@@ -373,8 +373,8 @@ function buildDeck(PptxGenJS, c) {
   {
     const top = [...st.rows].sort((a, b) => b.pannes - a.pannes)[0];
     const title = st.P.length ? plural(st.P.length, 'panne') + ', ' + top.m + ' en tête (' + plural(top.pannes, 'panne') + ')'
-      : st.N.length ? 'Aucune panne déclarée, ' + plural(st.N.length, 'défaut NC', 'défauts NC')
-      : 'Aucune panne ni défaut NC déclaré';
+      : st.N.length ? 'Aucune panne déclarée, ' + fmtN(st.N.length) + ' NC'
+      : 'Aucune panne ni NC déclarée';
     const s = S(title, 'Synthèse');
     const delta = (cur, prev, bad) => {
       const d = Math.round(cur - prev);
@@ -384,7 +384,7 @@ function buildDeck(PptxGenJS, c) {
     const K = [
       ['Pannes', fmtN(st.P.length), delta(st.P.length, pv.P.length, true)],
       ['Taux de défauts', tauxTxt(st.defNb, st.defBob), { t: st.defBob ? fmtN(st.defNb) + ' déf. / ' + fmtN(st.defBob) + ' bob.' : 'pas de suivi saisi', c: MU }],
-      ['Défauts NC', fmtN(st.N.length), { t: plural(st.ncMaj, 'majeur') + ' · ' + plural(st.ncMin, 'mineur'), c: st.ncMaj ? BR : MU }],
+      ['Suivi des NC', fmtN(st.N.length), { t: plural(st.ncMaj, 'majeur') + ' · ' + plural(st.ncMin, 'mineur'), c: st.ncMaj ? BR : MU }],
       ['Réclamations', fmtN(st.R.length), delta(st.R.length, pv.R.length, true)],
       ['Écarts tournée', fmtN(st.X.length), { t: fmtN(st.ecOuv) + ' encore ouvert' + (st.ecOuv > 1 ? 's' : ''), c: st.ecOuv ? BR : MU }],
       ['Pannes ouvertes', fmtN(bOuv), { t: bRem ? plural(bRem, 'bon reporté', 'bons reportés') : 'bon non soldé', c: bRem ? BR : MU }],
@@ -404,7 +404,7 @@ function buildDeck(PptxGenJS, c) {
     const rows = st.rows.filter(busy).map(r => [{ text: r.m, o: { bold: true } }, r.pannes + (r.pOuv ? ' (' + r.pOuv + ' ouv.)' : ''), r.defBob ? tauxTxt(r.defNb, r.defBob) : '–', r.ncMaj, r.ncMin, fmtN(r.qnc), r.recl, r.essais, r.ecarts + (r.ecOuv ? ' (' + r.ecOuv + ' ouv.)' : ''), pp.of(r.m) || '–']);
     rows.push([{ text: 'Total', o: { bold: true } }, ...[st.P.length + (st.bonOuv ? ' (' + st.bonOuv + ' ouv.)' : ''), tauxTxt(st.defNb, st.defBob), st.ncMaj, st.ncMin, fmtN(st.qnc), st.R.length, st.E.length, st.X.length + (st.ecOuv ? ' (' + st.ecOuv + ' ouv.)' : ''), pp.due ? pp.done + '/' + pp.due : '–'].map(v => ({ text: v, o: { bold: true } }))]);
     const MH = ['Machine / zone', 'Pannes', 'Taux déf.', 'NC maj.', 'NC min.', 'Qté NC (m)', 'Réclam.', 'Essais', 'Écarts', 'Préventif'], MW = [2.5, 1.6, 0.9, 0.75, 0.75, 0.95, 0.8, 0.7, 1.3, 1.25];
-    const qt = [st.ncNon ? plural(st.ncNon, 'défaut NC') + ' sans gravité (anciennes saisies)' : '', quiet.length ? 'Sans saisie sur la période : ' + (quiet.length > 14 ? quiet.slice(0, 14).join(', ') + ' et ' + (quiet.length - 14) + ' autres' : quiet.join(', ')) : ''].filter(Boolean).join(' · ');
+    const qt = [st.ncNon ? fmtN(st.ncNon) + ' NC sans gravité (anciennes saisies)' : '', quiet.length ? 'Sans saisie sur la période : ' + (quiet.length > 14 ? quiet.slice(0, 14).join(', ') + ' et ' + (quiet.length - 14) + ' autres' : quiet.join(', ')) : ''].filter(Boolean).join(' · ');
     if (rows.length <= 10) {
       table(s, MH, rows, MW, { y: 3.1, fs: 11, rowH: rows.length > 8 ? 0.3 : 0.34 });
       if (qt) tx(s, trunc(qt, 220), { x: 0.6, y: 3.25 + (rows.length + 1) * (rows.length > 8 ? 0.3 : 0.34), w: 12.13, h: 0.3, fontSize: 10.5, color: MU });
@@ -425,7 +425,7 @@ function buildDeck(PptxGenJS, c) {
     chart(s, W.map(w => w.lab), TY.map(t => W.map(w => w.st.P.filter(r => (r.typeInt || '') === t).length)),
       { x: 0.6, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: "Pannes par type d'intervention (nb)", names: TY.map(t => t || 'Type non renseigné'), colors: [BR, NV, BL, '0F766E', AM, MU].slice(0, TY.length), stack: TY.length > 1 });
     chart(s, W.map(w => w.lab), [W.map(w => w.st.P.length), W.map(w => w.st.N.length), W.map(w => w.st.X.length)],
-      { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: 'Pannes, défauts NC et écarts par semaine (nb)', names: ['Pannes', 'Défauts NC', 'Écarts'], colors: [BR, AM, NV] });
+      { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: 'Pannes, NC et écarts par semaine (nb)', names: ['Pannes', 'NC', 'Écarts'], colors: [BR, AM, NV] });
   }
 
   /* pannes: charts on the pannes of the period */
@@ -461,9 +461,9 @@ function buildDeck(PptxGenJS, c) {
       [1.3, 1.4, 0.85, 1.6, 0.95, 0.75, 2.6, 1.95, 0.93]);
   }
 
-  /* suivi des défauts : taux = défauts / bobines, par machine et par jour (ou par semaine pour le mois) */
+  /* défauts : taux = défauts / bobines, par machine et par jour (ou par semaine pour le mois) */
   if (st.D.length && st.defBob > 0) {
-    const s = S('Taux de défauts : ' + tauxTxt(st.defNb, st.defBob) + ' (' + plural(st.defNb, 'défaut') + ' sur ' + plural(st.defBob, 'bobine') + ')', 'Suivi des défauts');
+    const s = S('Taux de défauts : ' + tauxTxt(st.defNb, st.defBob) + ' (' + plural(st.defNb, 'défaut') + ' sur ' + plural(st.defBob, 'bobine') + ')', 'Défauts');
     const rows = st.rows.filter(r => r.defBob > 0).sort((a, b) => tauxOf(b.defNb, b.defBob) - tauxOf(a.defNb, a.defBob));
     const pctOpt = { dataLabelFormatCode: '0.0' };
     chart(s, rows.map(r => r.m), [rows.map(r => tauxOf(r.defNb, r.defBob))], { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: 'Taux de défauts par machine (%)', colors: ['7C3AED'], extra: pctOpt });
@@ -471,27 +471,27 @@ function buildDeck(PptxGenJS, c) {
     const dv = days.map(w => { const a = st.D.filter(r => r.date >= w.a && r.date <= w.b); return { lab: w.lab, t: tauxOf(sum(a, 'nbDefauts'), sum(a, 'nbBobines')) || 0 }; });
     chart(s, dv.map(x => x.lab), [dv.map(x => x.t)], { x: 6.78, y: 1.45, w: 5.95, h: 5.4, dir: 'col', title: per.kind === 'hebdo' ? 'Taux de défauts par jour (%)' : 'Taux de défauts par semaine (%)', colors: [NV], extra: pctOpt });
     const mD = m => st.D.filter(x => x.machine === m), mL = m => mD(m).flatMap(x => defLines(x.details));
-    paged('Suivi des défauts par machine', 'Suivi des défauts', ['Machine', 'Total bobines', 'Total défauts', 'Taux de défauts', 'Types de défauts / observations'],
+    paged('Défauts par machine', 'Défauts', ['Machine', 'Total bobines', 'Total défauts', 'Taux de défauts', 'Types de défauts / observations'],
       rows.map(r => [{ text: r.m, o: { bold: true } }, fmtN(r.defBob), fmtN(r.defNb), { text: tauxTxt(r.defNb, r.defBob), o: { bold: true } }, trunc([defTypes(mL(r.m)), ...mD(r.m).filter(x => x.observations).map(x => fr(x.date).slice(0, 5) + ' : ' + x.observations)].filter(Boolean).join(' · '), 200)])
         .concat([[{ text: 'Total', o: { bold: true } }, { text: fmtN(st.defBob), o: { bold: true } }, { text: fmtN(st.defNb), o: { bold: true } }, { text: tauxTxt(st.defNb, st.defBob), o: { bold: true } }, '']]),
       [2.3, 1.4, 1.4, 1.4, 5.63]);
     const L = st.D.flatMap(x => defLines(x.details).map(l => [x.date, x.machine, l.a, l.b, l.t, l.m, l.o])).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[3].localeCompare(b[3], 'fr', { numeric: true })).map(l => [fr(l[0]), ...l.slice(1)]);
-    if (L.length) paged('Détail des défauts : ' + plural(L.length, 'défaut') + ' sur ' + plural(new Set(L.map(l => l[1] + '|' + l[3])).size, 'bobine'), 'Suivi des défauts',
+    if (L.length) paged('Détail des défauts : ' + plural(L.length, 'défaut') + ' sur ' + plural(new Set(L.map(l => l[1] + '|' + l[3])).size, 'bobine'), 'Défauts',
       ['Date', 'Machine', 'Article', 'N° bobine', 'Type de défaut', 'Métrage (m)', 'Opérateur'], L, [1.1, 1.6, 2.2, 1.5, 2.6, 1.1, 2.03]);
   }
 
   /* NC */
   if (st.N.length) {
     const d = countBy(st.N, 'defaut'), q = st.qnc > 0;
-    const s = S(d[0][0] + ' : 1er défaut (' + plural(d[0][1], 'cas', 'cas') + ' sur ' + st.N.length + ')', 'Défauts NC');
+    const s = S(d[0][0] + ' : 1er défaut (' + plural(d[0][1], 'cas', 'cas') + ' sur ' + st.N.length + ')', 'Suivi des NC');
     const isG = g => r => g ? r.gravite === g : !GRAV_NC.includes(r.gravite);
     const G = [['Majeur', BR], ['Mineur', AM], ['', MU]].filter(([g]) => st.N.some(isG(g))), gName = g => g ? 'NC ' + g.toLowerCase() + 's' : 'Sans gravité';
     chart(s, d.map(x => x[0]), G.map(([g]) => d.map(x => st.N.filter(r => (r.defaut || 'Non renseigné') === x[0]).filter(isG(g)).length)),
-      { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: 'Défauts NC par type (nb) : ' + plural(st.ncMaj, 'majeur') + ', ' + plural(st.ncMin, 'mineur'), names: G.map(([g]) => gName(g)), colors: G.map(x => x[1]), stack: G.length > 1 });
+      { x: 0.6, y: 1.45, w: 5.95, h: 5.4, title: 'NC par type de défaut (nb) : ' + plural(st.ncMaj, 'majeur') + ', ' + plural(st.ncMin, 'mineur'), names: G.map(([g]) => gName(g)), colors: G.map(x => x[1]), stack: G.length > 1 });
     const rows = [...st.rows].filter(r => r.nc).sort((a, b) => q ? b.qnc - a.qnc : b.nc - a.nc);
     chart(s, rows.map(r => r.m), G.map(([g]) => rows.map(r => { const a = st.N.filter(x => x.machine === r.m).filter(isG(g)); return q ? Math.round(sum(a, 'quantite')) : a.length; })),
-      { x: 6.78, y: 1.45, w: 5.95, h: 5.4, title: q ? 'Quantité NC par machine (m)' : 'Défauts NC par machine (nb)', names: G.map(([g]) => gName(g)), colors: G.map(x => x[1]), stack: G.length > 1 });
-    paged('Détail des défauts NC', 'Défauts NC', ['Date', 'Machine', 'OF / article', 'Défaut', 'Gravité', 'Description', 'Qté (m)', 'Décision', 'Action', 'Statut'],
+      { x: 6.78, y: 1.45, w: 5.95, h: 5.4, title: q ? 'Quantité NC par machine (m)' : 'NC par machine (nb)', names: G.map(([g]) => gName(g)), colors: G.map(x => x[1]), stack: G.length > 1 });
+    paged('Détail des NC', 'Suivi des NC', ['Date', 'Machine', 'OF / article', 'Défaut', 'Gravité', 'Description', 'Qté (m)', 'Décision', 'Action', 'Statut'],
       [...st.N].sort((a, b) => (b.gravite === 'Majeur') - (a.gravite === 'Majeur') || byDate(a, b)).map(r => [fr(r.date), r.machine, trunc([r.of, r.article].filter(Boolean).join(' / '), 36), r.defaut || '', { text: r.gravite || '–', o: r.gravite === 'Majeur' ? { color: BR, bold: true } : {} }, trunc(r.description, 80), r.quantite ? fmtN(num(r.quantite)) : '', r.decision || '', trunc(r.action, 55), st_(r)]),
       [0.95, 1.35, 1.35, 1.45, 0.85, 2.0, 0.75, 1.25, 1.45, 0.93]);
   }
@@ -553,7 +553,7 @@ async function zipNoDirs(JSZip, data, type) {
 /* ===== Excel (SheetJS) ===== */
 function buildXlsx(XLSX, recs, machines) {
   const wb = XLSX.utils.book_new(), st = stats(recs, machines);
-  const syn = [['Machine / zone', 'Pannes', 'Pannes ouvertes', 'Total bobines', 'Total défauts', 'Taux de défauts (%)', 'Défauts NC', 'NC majeurs', 'NC mineurs', 'Qté NC (m)', 'Déchet (kg)', 'Réclamations', 'Essais', 'Écarts', 'Écarts ouverts', 'Arrêts préventifs', 'Préventif (min)'],
+  const syn = [['Machine / zone', 'Pannes', 'Pannes ouvertes', 'Total bobines', 'Total défauts', 'Taux de défauts (%)', 'NC', 'NC majeurs', 'NC mineurs', 'Qté NC (m)', 'Déchet (kg)', 'Réclamations', 'Essais', 'Écarts', 'Écarts ouverts', 'Arrêts préventifs', 'Préventif (min)'],
     ...st.rows.map(r => [r.m, r.pannes, r.pOuv, r.defBob || '', r.defBob ? r.defNb : '', r.defBob ? tauxOf(r.defNb, r.defBob) : '', r.nc, r.ncMaj, r.ncMin, r.qnc, sum(st.N.filter(x => x.machine === r.m), 'dechet'), r.recl, r.essais, r.ecarts, r.ecOuv, r.prev, r.prevMin])];
   const ws0 = XLSX.utils.aoa_to_sheet(syn); ws0['!cols'] = syn[0].map((_, i) => ({ wch: i ? 13 : 22 }));
   XLSX.utils.book_append_sheet(wb, ws0, 'Synthèse');
@@ -615,7 +615,7 @@ function sampleRecords(endDate, machines, plan) {
     if (etat === 'Soldé') { r.dateSolde = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
     mk('bon', date, r); normalize(out[out.length - 1]);
   }
-  /* suivi des défauts : chaque jour ouvré, bobines et défauts de quelques machines */
+  /* défauts : chaque jour ouvré, bobines et défauts de quelques machines */
   for (let x = addD(endDate, -40); x <= endDate; x = addD(x, 1)) {
     if (pd(x).getDay() === 0) continue;
     lines.slice(0, 3).forEach(m => { const b = 80 + Math.floor(rnd() * 180), d = Math.floor(rnd() * 10);
