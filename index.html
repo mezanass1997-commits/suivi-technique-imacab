@@ -157,12 +157,13 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
 .bsum{font-size:14px}.bsum ul{margin:6px 0 0;padding-left:20px}
 .ok{color:var(--ok)}.warnt{color:var(--am)}
 .pv-ro{margin:0;padding-left:20px}
+input.ro{background:var(--so);color:var(--mu)}
 @media(max-width:600px){.hd p{display:none}.brand img{height:46px}}
 </style><script src="js/head.js"></script></head>
 <body class="noauth">
 <header class="top">
   <div class="in hd">
-    <div class="brand"><img id="hdLogo" src="img/logo.png" alt="IMACAB Suivi technique"><div><h1>Suivi technique</h1><p>Pannes et bons de travail · arrêts préventifs · défauts NC · réclamations · essais · écarts de tournée · check-lists silane</p></div></div>
+    <div class="brand"><img id="hdLogo" src="img/logo.png" alt="IMACAB Suivi technique"><div><h1>Suivi technique</h1><p>Pannes et bons de travail · arrêts préventifs · suivi des défauts · défauts NC · réclamations · essais · écarts de tournée · check-lists silane</p></div></div>
     <div class="who">
       <span class="mode" id="mode" data-m="wait" role="status"><i></i><span id="modeT">Chargement…</span></span>
       <div class="user" id="user"><span id="userT"></span><select id="scope" aria-label="Machines affichées" hidden></select><button type="button" id="logout">Déconnexion</button></div>
@@ -265,7 +266,7 @@ body.noauth #tabs,body.noauth .user,body.noauth main>section:not(#v-auth){displa
     <h2 class="find" id="tb_find"></h2>
     <div class="kpis" id="tb_k"></div>
     <h3>Par machine / zone</h3>
-    <div class="scroll"><table id="tb_m" class="wide"><thead><tr><th>Machine / zone</th><th class="n">Pannes</th><th class="n">NC majeurs</th><th class="n">NC mineurs</th><th class="n">Qté NC (m)</th><th class="n">Réclam.</th><th class="n">Essais</th><th class="n">Écarts (ouv.)</th><th class="n">Check silane</th><th class="n">Préventif</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="tb_m" class="wide"><thead><tr><th>Machine / zone</th><th class="n">Pannes</th><th class="n">Taux défauts</th><th class="n">NC majeurs</th><th class="n">NC mineurs</th><th class="n">Qté NC (m)</th><th class="n">Réclam.</th><th class="n">Essais</th><th class="n">Écarts (ouv.)</th><th class="n">Check silane</th><th class="n">Préventif</th></tr></thead><tbody></tbody></table></div>
     <h3 id="tb_oh">Actions ouvertes</h3>
     <table id="tb_o" class="stack"><thead><tr><th>Ouvert le</th><th>Type</th><th>Machine</th><th>Sujet</th><th>Responsable</th><th>Échéance</th><th class="n">Âge (j)</th></tr></thead><tbody></tbody></table>
   </section>

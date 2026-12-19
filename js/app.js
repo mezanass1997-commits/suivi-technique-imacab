@@ -402,7 +402,7 @@ function fieldHTML0(f, v) {
   if (f.t === 'photo') return `<div class="full"><span class="lbl">${esc(f.l)}</span><input type="hidden" id="${id}" value="${esc(v)}"><div class="phw"><img id="${id}_img" alt="Photo" hidden><label class="file" id="${id}_lb">Prendre ou choisir une photo<input type="file" id="${id}_in" accept="image/*"></label><button type="button" id="${id}_rm" hidden>Retirer la photo</button></div><p class="mut small" id="${id}_msg">${esc(photoNote())}</p></div>`;
   if (f.t === 'area') return `<div class="full">${lab}<textarea id="${id}" rows="3"${req} placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
   const type = { num: 'number', time: 'time', date: 'date', text: 'text' }[f.t];
-  const extra = f.t === 'num' ? ' inputmode="decimal" min="0" step="any"' : f.k === 'date' ? ` min="${Y0}-01-01" max="${today()}"` : '';
+  const extra = f.ro ? ' readonly tabindex="-1" class="ro"' : f.t === 'num' ? ' inputmode="decimal" min="0" step="any"' : f.k === 'date' ? ` min="${Y0}-01-01" max="${today()}"` : '';
   return `<div>${lab}<input id="${id}" type="${type}"${extra} value="${esc(v)}" placeholder="${esc(f.ph || '')}"${req}></div>`;
 }
 function readForm() {
@@ -470,6 +470,7 @@ $('#fields').addEventListener('input', e => {
     const a = $('#f_debut').value, b = $('#f_fin').value;
     if (a && b) { const m = (+b.slice(0, 2) * 60 + +b.slice(3, 5)) - (+a.slice(0, 2) * 60 + +a.slice(3, 5)); $('#f_duree').value = m < 0 ? m + 1440 : m; }
   }
+  if ((id === 'f_nbBobines' || id === 'f_nbDefauts') && ui.type === 'defm') { const t = tauxOf(num($('#f_nbDefauts').value), num($('#f_nbBobines').value)); $('#f_taux').value = t === null ? '' : t; }
   if (id === 'f_resultat' && ui.type === 'silane') $('#f_statut').value = e.target.value === 'Non conforme' ? 'Ouvert' : 'Clôturé';
   if ((id === 'f_arret' || id === 'f_realise') && ui.type === 'prev') $('#f_statut').value = $('#f_arret').value === 'Oui' && $('#f_realise').value === 'Réalisé' ? 'Clôturé' : 'Ouvert';
   if (id === 'f_etatBon' && e.target.value === 'Soldé' && !$('#f_dateSolde').value) $('#f_dateSolde').value = today();
@@ -499,6 +500,7 @@ $('#f').addEventListener('submit', async e => {
   const v = readForm(), miss = allFields(ui.type).filter(f => f.req && shown(f, v) && !v[f.k]);
   document.querySelectorAll('#fields [aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
   if (v.date && (v.date > today() || v.date < Y0 + '-01-01')) miss.push({ k: 'date', l: 'Date (pas dans le futur)' });
+  if (ui.type === 'defm' && v.nbBobines && !(num(v.nbBobines) > 0)) miss.push({ k: 'nbBobines', l: 'Total des bobines (plus de 0)' });
   if (v.dateSolde && (v.dateSolde > today() || v.dateSolde < v.date)) miss.push({ k: 'dateSolde', l: 'Soldé le (entre la date du bon et aujourd’hui)' });
   if (miss.length) {
     miss.forEach(f => document.getElementById('f_' + f.k)?.setAttribute('aria-invalid', 'true'));
@@ -674,11 +676,11 @@ function renderBoard() {
   const top = [...st.rows].sort((x, y) => y.pannes - x.pannes)[0];
   $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), 0, st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi'], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
