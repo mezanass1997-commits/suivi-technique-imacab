@@ -177,7 +177,7 @@ const lsSave = () => {
   catch (e) { throw new Error('stockage du navigateur plein ou bloqué'); }
 };
 function startLocal() {
-  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.objTaux = cleanObj(S.objTaux); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
   catch (e) { note("Le stockage du navigateur n'est pas accessible : les saisies ne seront pas gardées."); }
   ME = null; setMode('local');
   try { localStorage.setItem('suiviTechnique.demoOn', '1'); } catch (e) { /* private mode */ }
@@ -267,7 +267,7 @@ function subscribeShared() {
   const fail = k => e => { synced.add(k); showStatus(); note('Erreur de la base (' + k + ') : ' + errMsg(e)); };
   unsubs.push(watch(FB.doc(fb.db, 'config/settings'), true, s => {
     const v = s.exists() ? s.data() : {};
-    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo) });
+    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo), objTaux: cleanObj(v.objTaux) });
     if (!s.metadata.fromCache) synced.add('settings');
     showLogo(); renderSettings(); renderData(); if (!ui.edit) refreshForm(); showStatus();
   }, fail('paramètres')));
@@ -701,11 +701,11 @@ function renderBoard() {
   const top = [...st.rows].sort((x, y) => y.pannes - x.pannes)[0];
   $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
-  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), 0, st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi'], ['NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
+  const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), overObj(st.defNb, st.defBob), (st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi') + (S.objTaux ? ' · objectif ' + objTxt(S.objTaux) : '')], ['NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
     ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n${overObj(r.defNb, r.defBob) ? ' late' : ''}">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
@@ -733,7 +733,7 @@ function renderReport() {
   $('#r_sample').checked = ui.sample;
   const per = curPer(), list = source(per).filter(r => r.date >= per.a && r.date <= per.b);
   $('#r_counts').innerHTML = TORDER.map(t => `<div><b>${list.filter(r => r.type === t).length}</b><span>${esc(T[t].plural)}</span></div>`).join('');
-  $('#r_plan').innerHTML = deckPlan(list, prevPlan(planFor(S.machines), [], per.a, per.b).list.length > 0, bonsOf(source(per), per.a, per.b).length > 0).map(x => `<li>${esc(x)}</li>`).join('');
+  $('#r_plan').innerHTML = deckPlan(list, prevPlan(planFor(S.machines), [], per.a, per.b).list.length > 0, bonsOf(source(per), per.a, per.b), S.machines).map(x => `<li>${esc(x)}</li>`).join('');
 }
 $('#r_kind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { ui.rk = b.dataset.k; ui.rp = ''; renderReport(); } });
 $('#r_per').addEventListener('change', e => { ui.rp = e.target.value; renderReport(); });
@@ -745,7 +745,7 @@ $('#r_ppt').addEventListener('click', async e => {
   try {
     const P = await lib('ppt');
     const sc = LOCAL() ? { agent: S.agent, zones: [] } : SC;
-    const deck = buildDeck(P, { per, recs: src.filter(r => r.date >= per.a && r.date <= per.b), prev: src.filter(r => r.date >= per.pa && r.date <= per.pb), all: src, machines: S.machines, zones: sc.zones, plan: planFor(S.machines), logo: logoNow(), agent: sc.agent, entete: S.entete });
+    const deck = buildDeck(P, { per, recs: src.filter(r => r.date >= per.a && r.date <= per.b), prev: src.filter(r => r.date >= per.pa && r.date <= per.pb), all: src, machines: S.machines, zones: sc.zones, plan: planFor(S.machines), logo: logoNow(), agent: sc.agent, entete: S.entete, objTaux: S.objTaux });
     const raw = await deck.write({ outputType: 'arraybuffer' });
     const blob = window.JSZip ? await zipNoDirs(window.JSZip, raw, 'blob') : new Blob([raw], { type: PPTX });
     const name = per.file + fileTag() + (ui.sample ? '_EXEMPLE' : '') + '.pptx';
@@ -760,7 +760,7 @@ $('#r_xls').addEventListener('click', async e => {
   btn.disabled = true; rmsg("Préparation de l'Excel…");
   try {
     const X = await lib('xls');
-    const data = buildXlsx(X, src.filter(r => r.date >= per.a && r.date <= per.b), S.machines);
+    const data = buildXlsx(X, src.filter(r => r.date >= per.a && r.date <= per.b), S.machines, S.objTaux);
     const name = per.file.replace('Rapport', 'Suivi') + fileTag() + (ui.sample ? '_EXEMPLE' : '') + '.xlsx';
     await saveFile(name, new Blob([data], { type: XLSXT }));
     rmsg(name + ' est prêt.');
@@ -781,6 +781,7 @@ function renderSettings(force) {
   if (!A) return;
   $('#p_agent').value = S.agent || '';
   $('#p_ent').value = S.entete || '';
+  $('#p_obj').value = S.objTaux ? String(S.objTaux).replace('.', ',') : '';
   $('#p_mach').value = S.machines.join('\n');
   $('#p_interv').value = S.intervenants.join('\n');
   const ms = zoneMachines();
@@ -917,7 +918,7 @@ $('#p_save').addEventListener('click', async () => {
   const plan = readPlan().map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
   const iv = cleanNames($('#p_interv').value);
   const logo = logoDraft !== undefined ? logoDraft : S.logo;
-  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null };
+  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null, objTaux: cleanObj($('#p_obj').value) };
   const prev = S;
   try {
     if (L) { S = Object.assign({}, S, zone, { agent: $('#p_agent').value.trim().slice(0, 80), machines: ms }); lsSave(); }
@@ -1032,6 +1033,7 @@ $('#duf').addEventListener('submit', async e => {
 
 /* ----- import des fichiers Excel du système (interventions, défauts par machine) ----- */
 let sysPending = null;
+const overObj = (d, b) => !!S.objTaux && b > 0 && tauxOf(d, b) > S.objTaux;
 const agentOf = m => (BASE.find(b => b.m === m) || {}).a || '';
 $('#sys_in').addEventListener('change', async e => {
   const files = [...e.target.files].slice(0, 10), out = $('#sys_msg'), prev = $('#sys_prev'); e.target.value = '';

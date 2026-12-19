@@ -326,6 +326,8 @@ input.ro{background:var(--so);color:var(--mu)}
         <h2>Paramètres de la zone</h2>
         <div id="pa_agent"><label for="p_agent">Nom de l'agent technique (couverture du rapport)</label><input id="p_agent" autocomplete="name"></div>
         <div><label for="p_ent">Entête des rapports</label><input id="p_ent"></div>
+        <div><label for="p_obj">Objectif du taux de défauts (%)</label><input id="p_obj" inputmode="decimal" placeholder="ex : 2" autocomplete="off">
+          <p class="mut small">Au-dessus de l'objectif, le taux s'affiche en rouge (tableau de bord, rapport) et la courbe montre la ligne de l'objectif.</p></div>
         <div><span class="lbl">Logo des rapports et de l'application</span>
           <div class="phw"><img id="p_logo_img" alt="Logo actuel"><label class="file">Changer le logo (PNG ou JPEG)<input type="file" id="p_logo_in" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="p_logo_rm" hidden>Revenir au logo IMACAB</button></div>
           <p class="mut small" id="p_logo_msg">Il apparaît en haut à droite de chaque slide, sur la page de garde et dans l'entête de l'application.</p></div>

@@ -76,6 +76,12 @@ Ce que fait l'application :
 2. **Authentication** > **Settings** > **User actions** : décocher **Enable create (sign-up)** et **Enable deletion**, puis **Save**. Personne ne peut alors créer de compte depuis l'extérieur. Pour un nouvel agent : **Authentication** > **Users** > **Add user** (e-mail `identifiant@suivi-imacab.example.com` et son mot de passe), puis **Créer le compte** dans l'application avec le même identifiant et le même mot de passe.
 3. Protéger le compte Google (propriétaire du projet Firebase) et le compte GitHub (qui publie le site) par la **validation en deux étapes**.
 
+## 6 ter. Rapport PowerPoint
+
+Ordre du rapport : couverture, synthèse (cartes et tableau par machine, évolution du mois, Pareto des pannes, taux de défauts de la zone = total des défauts ÷ total des bobines, planning préventif), puis une partie par machine (résumé, évolution, Pareto des pannes, courbe du taux de défauts et Pareto des défauts ou des NC, bons, défauts par jour et détail, NC, réclamations, essais et écarts), et le plan d'actions à la fin.
+
+**Paramètres** > **Objectif du taux de défauts (%)** : au-dessus, le taux s'affiche en rouge et les courbes montrent la ligne de l'objectif.
+
 ## 7. Application Android (APK)
 
 Lien à envoyer aux agents : https://mezanass1997-commits.github.io/suivi-technique-imacab/apk/suivi-technique-imacab.apk (aussi dans Paramètres, « Application Android »).
