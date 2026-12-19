@@ -1,6 +1,6 @@
 # Suivi technique IMACAB
 
-Application web de suivi quotidien pour les agents techniques : pannes (avec leur bon de travail), arrêts préventifs, défauts NC (mineurs ou majeurs, comptés à part), réclamations, essais, écarts de tournée, check-lists silane, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
+Application web de suivi quotidien pour les agents techniques : pannes (avec leur bon de travail), arrêts préventifs, défauts NC (mineurs ou majeurs, comptés à part), réclamations, essais, écarts de tournée, tableau de bord et rapports PowerPoint (« Rapport d'agent technique ») hebdomadaires et mensuels.
 
 - Chaque agent se connecte avec **son identifiant et son mot de passe** et voit **seulement ses machines**.
 - L'**administrateur** voit toutes les machines, gère la base machines (Zone, Agent, Machine), les comptes, le planning préventif et les paramètres des rapports.
@@ -33,7 +33,7 @@ Tant que Firebase n'est pas configuré, l'application propose un **mode démo** 
 1. Ouvre l'adresse de l'application. L'écran **Première installation** demande ton nom (comme dans la base, ex. `A.NOM`), un identifiant et un mot de passe : c'est le compte **administrateur**.
 2. **Paramètres** > **Base machines** : copie le tableau depuis Excel (colonnes Zone, Agent technique, Machine), colle-le, **Enregistrer la base machines**. Les lignes sans agent (N/A) sont ignorées.
 3. **Paramètres** > **Comptes des agents** : pour chaque agent, son nom (comme dans la base), un identifiant (ex. `a.nom`) et un mot de passe. Ses machines viennent de la base. Donne-lui son identifiant et son mot de passe ; il peut le changer dans **Mon compte**.
-4. **Paramètres de la zone** : entête des rapports, logo, machines avec check-lists silane, intervenants maintenance, planning des arrêts préventifs.
+4. **Paramètres de la zone** : entête des rapports, logo, intervenants maintenance, planning des arrêts préventifs.
 
 L'administrateur choisit en haut ce qu'il regarde : ses machines, toutes les machines, un agent ou une zone. Le rapport PowerPoint suit ce choix.
 

@@ -28,7 +28,7 @@ const myPrefs = () => (ME && PREFS.get(ME.uid)) || {};
 const myI = () => cleanList(myPrefs().intervenants);
 const prefRef = () => FB.doc(fb.db, 'prefs', ME.uid);
 const cleanNames = t => [...new Set(String(t || '').split('\n').map(x => x.replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
-let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null, silane: SILANE_MACHINES.slice() };
+let S = { machines: DEF_MACHINES.slice(), agent: '', entete: DEF_ENT, plan: normPlan(null), intervenants: [], logo: null };
 const logoNow = () => S.logo || DEF_LG;
 let logoDraft; /* undefined: unchanged; null: back to the IMACAB logo; object: new logo not saved yet */
 const cleanList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : [];
@@ -63,12 +63,12 @@ const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).s
 const all = () => LOCAL() ? [...recs.values()] : [...recs.values()].filter(r => scopeSet.has(r.machine));
 const machineList = () => { const m = [...S.machines]; all().forEach(r => { if (r.machine && !m.includes(r.machine)) m.push(r.machine); }); return m; };
 const machinesFor = (t, cur) => {
-  const m = t === 'silane' ? S.machines.filter(x => S.silane.includes(x)) : S.machines.slice();
+  const m = S.machines.slice();
   if (cur && !m.includes(cur)) m.push(cur);
   return m;
 };
 /* preventive plan limited to the machines shown */
-const typesNow = () => TORDER.filter(t => t !== 'silane' || S.machines.some(m => S.silane.includes(m)));
+const typesNow = () => TORDER;
 /* preventive plan: each agent's own planning for his machines; the machines of an agent who has none follow the zone planning */
 function planSources() {
   if (LOCAL() || !ME) return [{ plan: S.plan, has: () => true }];
@@ -177,7 +177,7 @@ const lsSave = () => {
   catch (e) { throw new Error('stockage du navigateur plein ou bloqué'); }
 };
 function startLocal() {
-  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); S.silane = Array.isArray(d.settings.silane) ? cleanList(d.settings.silane) : SILANE_MACHINES.slice(); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { if (d.settings) { S = Object.assign(S, d.settings); S.plan = cleanPlan(S.plan); S.intervenants = cleanList(S.intervenants); S.logo = cleanLogo(d.settings.logo); } (Array.isArray(d.records) ? d.records : []).forEach(x => { const r = safeRec(x); if (r && ID_RE.test(r.id || '') && isType(normalize(r).type)) recs.set(r.id, r); }); } }
   catch (e) { note("Le stockage du navigateur n'est pas accessible : les saisies ne seront pas gardées."); }
   ME = null; setMode('local');
   try { localStorage.setItem('suiviTechnique.demoOn', '1'); } catch (e) { /* private mode */ }
@@ -267,7 +267,7 @@ function subscribeShared() {
   const fail = k => e => { synced.add(k); showStatus(); note('Erreur de la base (' + k + ') : ' + errMsg(e)); };
   unsubs.push(watch(FB.doc(fb.db, 'config/settings'), true, s => {
     const v = s.exists() ? s.data() : {};
-    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo), silane: Array.isArray(v.silane) ? cleanList(v.silane) : SILANE_MACHINES.slice() });
+    S = Object.assign(S, { entete: v.entete ?? DEF_ENT, plan: cleanPlan(v.plan), intervenants: cleanList(v.intervenants), logo: cleanLogo(v.logo) });
     if (!s.metadata.fromCache) synced.add('settings');
     showLogo(); renderSettings(); renderData(); if (!ui.edit) refreshForm(); showStatus();
   }, fail('paramètres')));
@@ -438,7 +438,7 @@ function renderForm(v = {}) {
   if (!ui.edit && !typesNow().includes(ui.type)) ui.type = 'bon';
   const t = ui.type;
   $('#types').innerHTML = (ui.edit ? TORDER : typesNow()).map(k => `<button type="button" data-t="${k}" aria-pressed="${k === t}"${ui.edit && k !== t ? ' disabled' : ''}><i style="background:${T[k].color}"></i>${esc(T[k].label)}</button>`).join('');
-  const def = { date: today(), statut: t === 'silane' ? 'Clôturé' : 'Ouvert', realise: t === 'prev' ? 'Réalisé' : '', arret: t === 'prev' ? 'Oui' : '', etatBon: t === 'bon' ? 'En cours' : '', typeInt: t === 'bon' && !ui.edit ? 'Curative' : '', prevu: t === 'bon' && !ui.edit ? today() : '' };
+  const def = { date: today(), statut: 'Ouvert', realise: t === 'prev' ? 'Réalisé' : '', arret: t === 'prev' ? 'Oui' : '', etatBon: t === 'bon' ? 'En cours' : '', typeInt: t === 'bon' && !ui.edit ? 'Curative' : '', prevu: t === 'bon' && !ui.edit ? today() : '' };
   if (t === 'prev' && !ui.edit && v.statut === undefined) def.statut = 'Clôturé';
   $('#fields').innerHTML = allFields(t).map(f => fieldHTML(f, v[f.k] !== undefined && v[f.k] !== '' ? v[f.k] : def[f.k])).join('');
   $('#fhead').textContent = (ui.edit ? 'Modifier : ' : 'Nouvelle saisie : ') + T[t].label;
@@ -489,7 +489,6 @@ $('#fields').addEventListener('input', e => {
   }
   if (e.target.closest('#f_details')) syncDefl();
   if ((id === 'f_nbBobines' || id === 'f_nbDefauts') && ui.type === 'defm') { const t = tauxOf(num($('#f_nbDefauts').value), num($('#f_nbBobines').value)); $('#f_taux').value = t === null ? '' : t; }
-  if (id === 'f_resultat' && ui.type === 'silane') $('#f_statut').value = e.target.value === 'Non conforme' ? 'Ouvert' : 'Clôturé';
   if ((id === 'f_arret' || id === 'f_realise') && ui.type === 'prev') $('#f_statut').value = $('#f_arret').value === 'Oui' && $('#f_realise').value === 'Réalisé' ? 'Clôturé' : 'Ouvert';
   if (id === 'f_etatBon' && e.target.value === 'Soldé' && !$('#f_dateSolde').value) $('#f_dateSolde').value = today();
   if (e.target.tagName === 'SELECT') applyWhen();
@@ -597,7 +596,7 @@ function fillThumbs(root) {
 }
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.dataset.ph) i.closest('button').hidden = true; }, true);
 
-const CLOSEF = { nc: 'action', recl: 'action', essai: 'observations', ecart: 'actionImm', silane: 'description', prev: 'description', bon: 'action' };
+const CLOSEF = { nc: 'action', recl: 'action', essai: 'observations', ecart: 'actionImm', prev: 'description', bon: 'action' };
 let d2 = null;
 function openD2(kind, r, title, sub, html) {
   d2 = { kind, id: r.id };
@@ -703,10 +702,10 @@ function renderBoard() {
   $('#tb_find').textContent = st.P.length ? st.P.length + ' panne' + (st.P.length > 1 ? 's' : '') + ', ' + top.m + ' en tête (' + top.pannes + ')'
     : st.N.length + st.X.length ? 'Aucune panne déclarée · ' + st.N.length + ' défaut(s) NC · ' + st.X.length + ' écart(s)' : 'Rien de déclaré sur cette période pour le moment';
   const K = [['Pannes', fmtN(st.P.length), 0, st.bonOuv + ' encore ouverte' + (st.bonOuv > 1 ? 's' : '')], ['Taux de défauts', tauxTxt(st.defNb, st.defBob), 0, st.defBob ? fmtN(st.defNb) + ' défauts / ' + fmtN(st.defBob) + ' bobines' : 'pas de suivi saisi'], ['Défauts NC majeurs', fmtN(st.ncMaj), st.ncMaj > 0, fmtN(st.qncMaj) + ' m'], ['Défauts NC mineurs', fmtN(st.ncMin), 0, fmtN(st.qncMin) + ' m' + (st.ncNon ? ' · ' + st.ncNon + ' sans gravité' : '')],
-    ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')], ['Check-lists silane', fmtN(st.L.length), 0, st.silNC + ' non conforme' + (st.silNC > 1 ? 's' : '')],
+    ['Réclamations', fmtN(st.R.length)], ['Essais', fmtN(st.E.length)], ['Écarts tournée', fmtN(st.X.length), 0, st.ecOuv + ' ouvert' + (st.ecOuv > 1 ? 's' : '')],
     ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', pp.due && pp.done < pp.due, pp.due ? pp.rate + ' % du planning à date' : 'rien de prévu à date']];
   $('#tb_k').innerHTML = K.map(([l, v, hot, sub]) => `<div class="kpi${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
-  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${r.sil ? r.sil + (r.silNC ? ' (' + r.silNC + ' NC)' : '') : '–'}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
+  $('#tb_m tbody').innerHTML = st.rows.map(r => `<tr><td><b>${esc(r.m)}</b></td><td class="n">${r.pannes}${r.pOuv ? ' (' + r.pOuv + ')' : ''}</td><td class="n">${r.defBob ? tauxTxt(r.defNb, r.defBob) : '–'}</td><td class="n">${r.ncMaj || (r.nc ? 0 : '')}</td><td class="n">${r.ncMin || (r.nc ? 0 : '')}</td><td class="n">${fmtN(r.qnc)}</td><td class="n">${r.recl}</td><td class="n">${r.essais}</td><td class="n">${r.ecarts}${r.ecOuv ? ' (' + r.ecOuv + ')' : ''}</td><td class="n">${pp.of(r.m) || '–'}</td></tr>`).join('');
   const open = all().filter(isOpen).sort(byDate);
   $('#tb_oh').textContent = 'Actions ouvertes (' + open.length + ')';
   $('#tb_o tbody').innerHTML = open.length ? open.slice(0, 60).map(r => `<tr data-id="${esc(r.id)}"><td>${fr(r.date)}</td><td>${tag(r.type)}</td><td>${esc(r.machine)}</td><td><a href="#saisie" data-ed="${esc(r.id)}">${esc(trunc(subj(r), 120)) || '—'}</a></td><td>${esc(trunc(r[T[r.type].resp], 60))}</td><td${dueOf(r) && dueOf(r) < t ? ' class="late"' : ''}>${fr(dueOf(r))}</td><td class="n">${daysBetween(r.date, t)}</td></tr>`).join('')
@@ -725,7 +724,7 @@ function periodsFor(kind) {
 const curPer = () => periodOf(ui.rk, ui.rp);
 /* file name part for the agent or zone of the report */
 const fileTag = () => { if (LOCAL() || !ME) return ''; const t = ui.scope.startsWith('z:') ? 'Zone_' + ui.scope.slice(2) : ME.role === 'admin' && ui.scope === '*' ? 'Toutes_machines' : SC.agent; return t ? '_' + t.replace(/[^\w.-]+/g, '_') : ''; };
-const source = per => ui.sample ? sampleRecords(per.b < today() ? per.b : today(), S.machines, planFor(S.machines), S.silane.filter(m => S.machines.includes(m))) : all();
+const source = per => ui.sample ? sampleRecords(per.b < today() ? per.b : today(), S.machines, planFor(S.machines)) : all();
 function renderReport() {
   const ps = periodsFor(ui.rk);
   if (!ps.some(p => p[0] === ui.rp)) ui.rp = ps[0][0];
@@ -733,7 +732,7 @@ function renderReport() {
   $('#r_per').innerHTML = ps.map(([k, l]) => `<option value="${k}"${k === ui.rp ? ' selected' : ''}>${esc(l)}</option>`).join('');
   $('#r_sample').checked = ui.sample;
   const per = curPer(), list = source(per).filter(r => r.date >= per.a && r.date <= per.b);
-  $('#r_counts').innerHTML = TORDER.filter(t => t !== 'silane').map(t => `<div><b>${list.filter(r => r.type === t).length}</b><span>${esc(T[t].plural)}</span></div>`).join('');
+  $('#r_counts').innerHTML = TORDER.map(t => `<div><b>${list.filter(r => r.type === t).length}</b><span>${esc(T[t].plural)}</span></div>`).join('');
   $('#r_plan').innerHTML = deckPlan(list, prevPlan(planFor(S.machines), [], per.a, per.b).list.length > 0, bonsOf(source(per), per.a, per.b).length > 0).map(x => `<li>${esc(x)}</li>`).join('');
 }
 $('#r_kind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { ui.rk = b.dataset.k; ui.rp = ''; renderReport(); } });
@@ -785,7 +784,7 @@ function renderSettings(force) {
   $('#p_mach').value = S.machines.join('\n');
   $('#p_interv').value = S.intervenants.join('\n');
   const ms = zoneMachines();
-  renderSil(ms); renderPlan(ms);
+  renderPlan(ms);
   logoDraft = undefined; showLogo();
   if (force) $('#p_logo_msg').textContent = LOGO_MSG;
   if (!L) { $('#p_base').value = baseText(BASE); baseSummary(); renderUsers(); }
@@ -816,10 +815,6 @@ function renderMe() {
   $('#me_info').innerHTML = `<p><b>${esc(ME.nom)}</b> · identifiant <b>${esc(ME.login)}</b> · ${ME.role === 'admin' ? 'administrateur' : 'agent technique'}</p>`
     + `<p>${ME.machines.length ? 'Mes machines : ' + esc(ME.machines.join(', ')) : ME.role === 'admin' ? 'Aucune machine à ton nom dans la base (tu vois toutes les machines comme administrateur).' : "Aucune machine à ton nom dans la base : demande à l'administrateur."}</p>`
     + (P.length ? `<p class="mut small">Mes arrêts préventifs :</p><ul class="pv-ro">${P.map(p => `<li>${esc(J(p))}</li>`).join('')}</ul>` : '');
-}
-function renderSil(ms, sel = S.silane) {
-  const list = [...ms, ...sel.filter(m => !ms.includes(m))];
-  $('#p_sil').innerHTML = list.length ? list.map(m => `<label class="chip"><input type="checkbox" value="${esc(m)}"${sel.includes(m) ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('') : '<p class="mut small">Enregistre d’abord la base machines.</p>';
 }
 const LOGO_MSG = $('#p_logo_msg').textContent;
 function showLogo() {
@@ -906,17 +901,15 @@ $('#me_plan_save').addEventListener('click', e => {
   saveMyPlan(P, e.currentTarget, P.length ? 'Planning enregistré : ' + P.map(p => JOURS[p.d - 1] + ' ' + p.ms.join(p.one ? ' ou ' : ' et ')).join(' · ') : 'Planning enregistré : aucun arrêt préventif.');
 });
 $('#me_plan_reset').addEventListener('click', e => saveMyPlan(null, e.currentTarget, 'Retour au planning par défaut de la zone.'));
-const readSil = () => [...document.querySelectorAll('#p_sil input:checked')].map(x => x.value);
 /* new machine base: redraw the machine lists of the settings, keeping what is ticked */
 function refreshZoneLists() {
   if (!isAdmin()) return;
   const ms = zoneMachines();
-  renderSil(ms, $('#p_sil input') ? readSil() : S.silane);
   renderPlan(ms, $('#p_plan select') ? readPlan(true) : S.plan);
 }
 $('#p_mach').addEventListener('change', () => {
-  const ms = [...new Set($('#p_mach').value.split('\n').map(x => x.trim()).filter(Boolean))], sil = readSil();
-  renderPlan(ms, readPlan(true)); S.silane = sil; renderSil(ms);
+  const ms = [...new Set($('#p_mach').value.split('\n').map(x => x.trim()).filter(Boolean))];
+  renderPlan(ms, readPlan(true));
 });
 $('#p_save').addEventListener('click', async () => {
   const L = LOCAL(), ms = L ? [...new Set($('#p_mach').value.split('\n').map(x => x.trim()).filter(Boolean))].slice(0, 60) : baseMachines();
@@ -924,7 +917,7 @@ $('#p_save').addEventListener('click', async () => {
   const plan = readPlan().map(p => ({ ...p, ms: p.ms.filter(m => ms.includes(m)) })).map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length);
   const iv = cleanNames($('#p_interv').value);
   const logo = logoDraft !== undefined ? logoDraft : S.logo;
-  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null, silane: readSil().filter(m => ms.includes(m)) };
+  const zone = { entete: $('#p_ent').value.trim().slice(0, 120), plan, intervenants: iv, logo: logo || null };
   const prev = S;
   try {
     if (L) { S = Object.assign({}, S, zone, { agent: $('#p_agent').value.trim().slice(0, 80), machines: ms }); lsSave(); }
