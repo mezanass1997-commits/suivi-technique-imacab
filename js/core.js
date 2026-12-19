@@ -25,6 +25,11 @@ const normPlan = v => {
 const PREV_OK = /^(Réalisé|Partiel)/;
 /* défaut NC : mineur ou majeur, chacun compté à part */
 const GRAV_NC = ['Mineur', 'Majeur'];
+/* panne : type d'intervention et état du bon de travail */
+const TYPES_INT = ['Curative', 'Amélioration', 'Adap TR', 'Prév plan', 'Prév non plan'];
+const ETATS_BON = ['En cours', 'Reporté', 'Soldé'];
+/* états des premières versions -> états actuels ('Annulé' reste tel quel sur les anciennes saisies) */
+const OLD_ETAT = { 'Émis': 'En cours', 'Réémis': 'Reporté' };
 const NATURES = ['Mécanique', 'Électrique', 'Automatisme / variateur', 'Pneumatique', 'Hydraulique', 'Thermique / chauffe', 'Process', 'Outillage', 'Utilités (air, eau, vapeur)', 'Autre'];
 
 const T = {
@@ -41,7 +46,7 @@ const T = {
     { k: 'decision', l: 'Décision', t: 'select', o: ['En attente Qualité', 'Recoupe / récupération', 'Retouche', 'Dérogation', 'Déclassement', 'Rebut / déchet'] },
     { k: 'cause', l: 'Cause', t: 'area' },
     { k: 'action', l: 'Action corrective', t: 'area' },
-    { k: 'photo', l: 'Photo du défaut', t: 'photo' }] },
+    { k: 'photo', l: 'Photo', t: 'photo' }] },
   recl: { label: 'Réclamation', plural: 'Réclamations', color: '#be185d', resp: 'responsable', f: [
     { k: 'origine', l: 'Origine', t: 'select', o: ['Client externe', 'Interne (poste aval)', 'Qualité / audit'] },
     { k: 'client', l: 'Client / service émetteur', t: 'text' },
@@ -92,21 +97,22 @@ const T = {
     { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
     { k: 'bt', l: 'N° bon de travail / OT', t: 'text' }] },
   /* a panne and its bon de travail are one record (type key 'bon', kept for the data already saved) */
-  bon: { label: 'Panne', plural: 'Pannes', color: '#dc2626', resp: 'intervenant', noStat: 1, dateL: 'Date (bon émis le)', f: [
+  bon: { label: 'Panne', plural: 'Pannes', color: '#dc2626', resp: 'intervenant', noStat: 1, dateL: 'Date du bon', f: [
     { k: 'bt', l: 'N° bon de travail', t: 'text', req: 1 },
+    { k: 'typeInt', l: "Type d'intervention", t: 'select', o: TYPES_INT, req: 1 },
     { k: 'nature', l: 'Nature de la panne', t: 'select', o: NATURES },
     { k: 'priorite', l: 'Priorité', t: 'select', o: ['Urgente', 'Normale', 'Planifiable'] },
     { k: 'description', l: 'Description de la panne', t: 'area', req: 1 },
     { k: 'debut', l: 'Début arrêt', t: 'time' },
     { k: 'fin', l: 'Fin arrêt', t: 'time' },
     { k: 'duree', l: "Durée d'arrêt (min)", t: 'num' },
-    { k: 'etatBon', l: 'État du bon', t: 'select', o: ['Émis', 'Réémis', 'En cours', 'Soldé', 'Annulé'], req: 1 },
+    { k: 'etatBon', l: 'État du bon', t: 'select', o: ETATS_BON, req: 1 },
     { k: 'prevu', l: 'Prévu pour le', t: 'date' },
     { k: 'action', l: 'Action réalisée', t: 'area' },
     { k: 'dateSolde', l: 'Soldé le', t: 'date', when: ['etatBon', 'Soldé'] },
     { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
-    { k: 'reemis', l: 'Historique des réémissions', t: 'area', ph: 'Rempli par le bouton « Réémettre » (onglet Interventions)' },
-    { k: 'photo', l: 'Photo du bon', t: 'photo' }] }
+    { k: 'reemis', l: 'Historique des reports', t: 'area', ph: 'Rempli par le bouton « Reporter » (onglet Interventions)' },
+    { k: 'photo', l: 'Photo', t: 'photo' }] }
 };
 const TORDER = ['bon', 'prev', 'nc', 'recl', 'essai', 'ecart', 'silane'];
 const COMMON = [
@@ -118,12 +124,12 @@ const allFields = t => [...COMMON.map(f => f.k === 'date' && T[t].dateL ? Object
 /* a field with when:[k, v] is only asked when field k has value v */
 const shown = (f, v) => !f.when || (v[f.when[0]] || '') === f.when[1];
 /* a 'panne' record of the first versions becomes a panne with its bon: statut -> état du bon, organe and cause go into the description */
-const PANNE_ETAT = { 'Ouvert': 'Émis', 'En cours': 'En cours', 'Clôturé': 'Soldé' };
+const PANNE_ETAT = { 'Ouvert': 'En cours', 'En cours': 'En cours', 'Clôturé': 'Soldé' };
 const fromPanne = r => {
   if (!r || r.type !== 'panne') return r;
   const add = [r.organe && 'Organe : ' + r.organe, r.cause && 'Cause : ' + r.cause].filter(Boolean);
   r.type = 'bon';
-  r.etatBon = PANNE_ETAT[r.statut] || 'Émis';
+  r.etatBon = PANNE_ETAT[r.statut] || 'En cours';
   if (r.etatBon === 'Soldé' && !r.dateSolde) r.dateSolde = r.date;
   if (add.length) r.description = [r.description, ...add].filter(Boolean).join('\n');
   delete r.organe; delete r.cause; delete r.mes;
@@ -151,11 +157,11 @@ const safeRec = raw => {
   if (o.photo && !/^[LF]:[A-Za-z0-9_-]{1,100}$/.test(o.photo)) delete o.photo;
   return (isType(o.type) || o.type === 'panne') && o.date ? o : null;
 };
-const normalize = r => { fromPanne(r); if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
+const normalize = r => { fromPanne(r); if (r.type === 'bon') { r.etatBon = OLD_ETAT[r.etatBon] || r.etatBon || 'En cours'; } if (r.type === 'bon') r.statut = /^(Soldé|Annulé)/.test(r.etatBon || '') ? 'Clôturé' : r.etatBon === 'En cours' ? 'En cours' : 'Ouvert'; return r; };
 const prevDone = r => r.arret !== 'Non' && PREV_OK.test(r.realise || '');
 const prevEtat = r => r.arret === 'Non' ? (r.instruction === 'Oui' ? 'Non arrêtée · instruction temp.' : 'Non arrêtée · sans instruction') : r.realise || 'Saisi';
 const nReem = r => String(r.reemis || '').split('\n').filter(x => x.trim()).length;
-const etatOf = r => r.type === 'bon' ? r.etatBon || 'Émis' : r.type === 'prev' && r.statut !== 'Clôturé' ? prevEtat(r) : r.statut || '';
+const etatOf = r => r.type === 'bon' ? r.etatBon || 'En cours' : r.type === 'prev' && r.statut !== 'Clôturé' ? prevEtat(r) : r.statut || '';
 const bonsOf = (all, a, b) => all.filter(r => r.type === 'bon' && r.date <= b && (r.date >= a || isOpen(r) || (r.dateSolde && r.dateSolde >= a)));
 const dueOf = r => r.echeance || (r.type === 'bon' && isOpen(r) ? r.prevu : '') || '';
 
@@ -253,7 +259,7 @@ function weeksOf(per) {
 function deckPlan(recs, hasPrev, hasBon) {
   const st = stats(recs, []), out = ['Couverture', 'Synthèse et tableau par machine'];
   if (st.P.length) out.push('Pannes : graphiques');
-  if (hasBon || st.P.length) out.push('Suivi des pannes : bons émis, réémis, soldés');
+  if (hasBon || st.P.length) out.push('Suivi des pannes : bons en cours, reportés, soldés');
   if (hasPrev || st.Q.length) out.push('Arrêts préventifs : prévu / réalisé');
   if (st.N.length) out.push('Défauts NC : graphiques', 'Défauts NC : détail');
   if (st.R.length) out.push('Réclamations');
@@ -377,7 +383,7 @@ function buildDeck(PptxGenJS, c) {
       ['Défauts NC', fmtN(st.N.length), { t: plural(st.ncMaj, 'majeur') + ' · ' + plural(st.ncMin, 'mineur'), c: st.ncMaj ? BR : MU }],
       ['Réclamations', fmtN(st.R.length), delta(st.R.length, pv.R.length, true)],
       ['Écarts tournée', fmtN(st.X.length), { t: fmtN(st.ecOuv) + ' encore ouvert' + (st.ecOuv > 1 ? 's' : ''), c: st.ecOuv ? BR : MU }],
-      ['Pannes ouvertes', fmtN(bOuv), { t: bRem ? plural(bRem, 'bon réémis', 'bons réémis') : 'bon non soldé', c: bRem ? BR : MU }],
+      ['Pannes ouvertes', fmtN(bOuv), { t: bRem ? plural(bRem, 'bon reporté', 'bons reportés') : 'bon non soldé', c: bRem ? BR : MU }],
       ['Préventif réalisé', pp.due ? pp.done + '/' + pp.due : '–', { t: pp.due ? pp.rate + ' % du planning' : 'rien de prévu à date', c: pp.due && pp.done < pp.due ? BR : MU }, pp.due && pp.done < pp.due]];
     const cw = 1.4, gap = (12.13 - 8 * cw) / 7;
     K.forEach(([l, v, d, hot], i) => {
@@ -430,11 +436,11 @@ function buildDeck(PptxGenJS, c) {
     const sol = BN.filter(r => r.etatBon === 'Soldé').length, rem = BN.filter(r => nReem(r)).length;
     const ref = per.b < today() ? per.b : today();
     const late = r => isOpen(r) && (r.prevu || r.date) < ref;
-    paged('Suivi des pannes : ' + plural(BN.length, 'bon') + ', ' + plural(sol, 'soldé') + ', ' + fmtN(bOuv) + ' encore ouvert' + (bOuv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'réémis', 'réémis') : ''), 'Pannes',
-      ['N° BT', 'Date', 'Machine', 'Description de la panne', 'Arrêt (min)', 'Réémis', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
-      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.machine, trunc([r.nature, r.description].filter(Boolean).join(' – '), 100), r.duree ? fmtN(num(r.duree)) : '', nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
-        { text: (r.etatBon || 'Émis') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 80)]),
-      [0.9, 1.0, 1.3, 2.3, 0.75, 0.65, 1.0, 1.15, 0.9, 2.18]);
+    paged('Suivi des pannes : ' + plural(BN.length, 'bon') + ', ' + plural(sol, 'soldé') + ', ' + fmtN(bOuv) + ' encore ouvert' + (bOuv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'reporté') : ''), 'Pannes',
+      ['N° BT', 'Date', 'Machine', 'Type', 'Description de la panne', 'Arrêt (min)', 'Reports', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
+      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.machine, r.typeInt || '', trunc([r.nature, r.description].filter(Boolean).join(' – '), 85), r.duree ? fmtN(num(r.duree)) : '', nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
+        { text: (r.etatBon || 'En cours') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 70)]),
+      [0.9, 0.95, 1.2, 1.0, 1.95, 0.7, 0.7, 0.95, 1.05, 0.85, 1.88]);
   }
 
   /* preventive stops */
@@ -533,7 +539,7 @@ function buildXlsx(XLSX, recs, machines) {
       if (v === undefined || v === null || v === '') return '';
       return f.t === 'num' ? num(v) : f.t === 'date' ? fr(v) : f.t === 'photo' ? 'Oui' : String(v);
     }))];
-    if (t === 'bon') { aoa[0].push('Nombre de réémissions'); rows.forEach((r, i) => aoa[i + 1].push(nReem(r))); }
+    if (t === 'bon') { aoa[0].push('Nombre de reports'); rows.forEach((r, i) => aoa[i + 1].push(nReem(r))); }
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = aoa[0].map((_, i) => { const f = fs[i]; return { wch: !f ? 12 : f.t === 'area' ? 42 : f.k === 'machine' ? 20 : 14 }; });
     XLSX.utils.book_append_sheet(wb, ws, T[t].plural.slice(0, 31));
@@ -556,7 +562,7 @@ function sampleRecords(endDate, machines, plan, silane) {
     const date = addD(endDate, -Math.floor(rnd() * 40)), x = rnd();
     if (x < 0.32) {
       const [d, a] = pick(txt.panne), deb = 6 + Math.floor(rnd() * 14), ok = rnd() < 0.75;
-      mk('bon', date, { nature: pick(NATURES.slice(0, 7)), priorite: pick(['Urgente', 'Normale']), description: d, action: ok ? a : '', debut: pad(deb) + ':00', fin: pad(deb + 1) + ':' + pad(Math.floor(rnd() * 59)), duree: 20 + Math.floor(rnd() * 160), intervenant: pick(['Équipe méca', 'Équipe élec']), bt: 'BT-' + (4100 + i), etatBon: ok ? 'Soldé' : pick(['Émis', 'En cours']), prevu: date, dateSolde: ok ? date : '' });
+      mk('bon', date, { nature: pick(NATURES.slice(0, 7)), priorite: pick(['Urgente', 'Normale']), description: d, action: ok ? a : '', debut: pad(deb) + ':00', fin: pad(deb + 1) + ':' + pad(Math.floor(rnd() * 59)), duree: 20 + Math.floor(rnd() * 160), intervenant: pick(['Équipe méca', 'Équipe élec']), bt: 'BT-' + (4100 + i), etatBon: ok ? 'Soldé' : 'En cours', typeInt: 'Curative', prevu: date, dateSolde: ok ? date : '' });
       normalize(out[out.length - 1]);
     }
     else if (x < 0.55) { const [d, a] = pick(txt.nc); mk('nc', date, { of: 'OF' + (25000 + i), article: pick(['U-1000 R2V 3x2,5', 'H07V-U 1,5', 'XLPE 1x240']), defaut: pick(T.nc.f[3].o.slice(0, 7)), gravite: rnd() < 0.3 ? 'Majeur' : 'Mineur', description: d, quantite: 20 + Math.floor(rnd() * 300), dechet: Math.floor(rnd() * 40), decision: pick(T.nc.f.find(f => f.k === 'decision').o), action: a }); }
@@ -577,9 +583,9 @@ function sampleRecords(endDate, machines, plan, silane) {
   const travaux = ['Changer roulement cabestan', 'Reprendre fuite air dérouleur', 'Remplacer thermocouple zone 2', 'Contrôler capteur de diamètre', 'Changer courroie enrouleur', 'Réparer protection carter'];
   for (let i = 0; i < 14; i++) {
     const date = addD(endDate, -Math.floor(rnd() * 30)), y = rnd(), re = rnd() < 0.35, prevu = re ? addD(date, 1 + Math.floor(rnd() * 3)) : date;
-    const etat = y < 0.55 ? 'Soldé' : re ? 'Réémis' : y < 0.8 ? 'Émis' : 'En cours';
-    const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), nature: pick(NATURES.slice(0, 5)), priorite: pick(T.bon.f[2].o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
-      reemis: re ? fr(date) + ' : non réalisé (machine non disponible) – réémis pour le ' + fr(prevu) : '', intervenant: pick(['Équipe méca', 'Équipe élec']) };
+    const etat = y < 0.55 ? 'Soldé' : re ? 'Reporté' : 'En cours';
+    const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), typeInt: y < 0.6 ? 'Curative' : pick(TYPES_INT), nature: pick(NATURES.slice(0, 5)), priorite: pick(T.bon.f[2].o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
+      reemis: re ? fr(date) + ' : non réalisé (machine non disponible) – reporté au ' + fr(prevu) : '', intervenant: pick(['Équipe méca', 'Équipe élec']) };
     if (etat === 'Soldé') { r.dateSolde = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
     mk('bon', date, r); normalize(out[out.length - 1]);
   }
@@ -606,4 +612,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, SILANE_MACHINES, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };

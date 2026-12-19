@@ -81,7 +81,7 @@ const planFor = ms => planSources().flatMap(s => normPlan(s.plan).map(p => ({ ..
   .map(p => ({ ...p, one: p.one && p.ms.length > 1 })).filter(p => p.ms.length).sort((a, b) => a.d - b.d);
 const tag = t => `<span class="tag" style="--c:${T[t].color}">${esc(T[t].label)}</span>`;
 const stat = r => `<span class="st ${!isOpen(r) ? 'c' : r.statut === 'En cours' ? 'e' : 'o'}">${esc(etatOf(r) || (isOpen(r) ? 'Ouvert' : ''))}</span>`;
-const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'réémis ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
+const qty = r => [(r.type === 'bon' || r.type === 'prev') && r.duree ? fmtN(num(r.duree)) + ' min' : (r.type === 'nc' || r.type === 'recl') && r.quantite ? fmtN(num(r.quantite)) + ' m' : '', r.type === 'bon' && nReem(r) ? 'reporté ' + nReem(r) + '×' : ''].filter(Boolean).join(' · ');
 const closeLbl = r => r.type === 'bon' ? 'Solder' : 'Clôturer';
 const iso = () => new Date().toISOString();
 /* inside the Android application (APK), the page gets a small bridge to save files on the phone */
@@ -422,7 +422,7 @@ function renderForm(v = {}) {
   if (!ui.edit && !typesNow().includes(ui.type)) ui.type = 'bon';
   const t = ui.type;
   $('#types').innerHTML = (ui.edit ? TORDER : typesNow()).map(k => `<button type="button" data-t="${k}" aria-pressed="${k === t}"${ui.edit && k !== t ? ' disabled' : ''}><i style="background:${T[k].color}"></i>${esc(T[k].label)}</button>`).join('');
-  const def = { date: today(), statut: t === 'silane' ? 'Clôturé' : 'Ouvert', realise: t === 'prev' ? 'Réalisé' : '', arret: t === 'prev' ? 'Oui' : '', etatBon: t === 'bon' ? 'Émis' : '', prevu: t === 'bon' && !ui.edit ? today() : '' };
+  const def = { date: today(), statut: t === 'silane' ? 'Clôturé' : 'Ouvert', realise: t === 'prev' ? 'Réalisé' : '', arret: t === 'prev' ? 'Oui' : '', etatBon: t === 'bon' ? 'En cours' : '', typeInt: t === 'bon' && !ui.edit ? 'Curative' : '', prevu: t === 'bon' && !ui.edit ? today() : '' };
   if (t === 'prev' && !ui.edit && v.statut === undefined) def.statut = 'Clôturé';
   $('#fields').innerHTML = allFields(t).map(f => fieldHTML(f, v[f.k] !== undefined && v[f.k] !== '' ? v[f.k] : def[f.k])).join('');
   $('#fhead').textContent = (ui.edit ? 'Modifier : ' : 'Nouvelle saisie : ') + T[t].label;
@@ -499,7 +499,7 @@ $('#f').addEventListener('submit', async e => {
   const v = readForm(), miss = allFields(ui.type).filter(f => f.req && shown(f, v) && !v[f.k]);
   document.querySelectorAll('#fields [aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
   if (v.date && (v.date > today() || v.date < Y0 + '-01-01')) miss.push({ k: 'date', l: 'Date (pas dans le futur)' });
-  if (v.dateSolde && (v.dateSolde > today() || v.dateSolde < v.date)) miss.push({ k: 'dateSolde', l: 'Soldé le (entre la date d’émission et aujourd’hui)' });
+  if (v.dateSolde && (v.dateSolde > today() || v.dateSolde < v.date)) miss.push({ k: 'dateSolde', l: 'Soldé le (entre la date du bon et aujourd’hui)' });
   if (miss.length) {
     miss.forEach(f => document.getElementById('f_' + f.k)?.setAttribute('aria-invalid', 'true'));
     $('#ferr').textContent = 'À compléter : ' + miss.map(f => f.l).join(', ') + '.';
@@ -550,11 +550,11 @@ $('#dayPrev').addEventListener('click', e => {
   $('#f_arret').focus();
 });
 
-/* ---------- row actions: modifier, solder / clôturer, réémettre, photo ---------- */
+/* ---------- row actions: modifier, solder / clôturer, reporter, photo ---------- */
 const thumb = r => r.photo ? `<button type="button" class="thumb" data-ph="${esc(r.photo)}" aria-label="Voir la photo${r.bt ? ' du bon ' + esc(r.bt) : ''}"><img alt="" data-ph="${esc(r.photo)}"></button>` : '';
 const rowBtns = (r, noThumb) => [noThumb ? '' : thumb(r),
   isOpen(r) ? `<button type="button" class="pri" data-cl="${esc(r.id)}">${closeLbl(r)}</button>` : '',
-  isOpen(r) && r.type === 'bon' ? `<button type="button" data-re="${esc(r.id)}">Réémettre</button>` : '',
+  isOpen(r) && r.type === 'bon' ? `<button type="button" data-re="${esc(r.id)}">Reporter</button>` : '',
   `<button type="button" data-ed="${esc(r.id)}">Modifier</button>`].join('');
 function rowClick(e) {
   const b = e.target.closest('button[data-ed],button[data-cl],button[data-re],button[data-ph],a[data-ed]'); if (!b) return;
@@ -587,10 +587,10 @@ function openClose(r) {
   d2.k = k;
 }
 function openReem(r) {
-  openD2('reem', r, ('Réémettre le bon ' + (r.bt || '')).trim(), r.machine + ' · émis le ' + fr(r.date) + (r.prevu ? ' · prévu le ' + fr(r.prevu) : '') + ' · ' + trunc(r.description, 120),
+  openD2('reem', r, ('Reporter le bon ' + (r.bt || '')).trim(), r.machine + ' · bon du ' + fr(r.date) + (r.prevu ? ' · prévu le ' + fr(r.prevu) : '') + ' · ' + trunc(r.description, 120),
     `<div class="full"><label for="d2_r">Pourquoi il n'a pas été fait ?</label><input id="d2_r" list="raisons" placeholder="ex : machine non disponible, pièce manquante"></div>`
-    + `<div><label for="d2_d">Réémis pour le <b class="rq">*</b></label><input type="date" id="d2_d" value="${addD(today(), 1)}" min="${esc(r.date)}"></div>`
-    + `<div><label for="d2_b">N° du bon réémis</label><input id="d2_b" value="${esc(r.bt || '')}"></div>`);
+    + `<div><label for="d2_d">Reporté au <b class="rq">*</b></label><input type="date" id="d2_d" value="${addD(today(), 1)}" min="${esc(r.date)}"></div>`
+    + `<div><label for="d2_b">N° du bon (change-le si un nouveau bon est émis)</label><input id="d2_b" value="${esc(r.bt || '')}"></div>`);
 }
 $('#d2no').addEventListener('click', () => $('#dlg2').close());
 $('#d2f').addEventListener('submit', async e => {
@@ -605,11 +605,11 @@ $('#d2f').addEventListener('submit', async e => {
   } else {
     const why = $('#d2_r').value.trim(), b = $('#d2_b').value.trim() || r.bt || '';
     if (!d || d < r.date) return err('Choisis la nouvelle date prévue.');
-    const line = fr(today()) + ' : prévu le ' + fr(r.prevu || r.date) + ', non réalisé' + (why ? ' (' + why + ')' : '') + ' – réémis pour le ' + fr(d) + (b !== (r.bt || '') ? ' sous le n° ' + b + ' (ancien n° ' + (r.bt || '–') + ')' : '');
-    n = Object.assign({}, r, { prevu: d, bt: b, etatBon: 'Réémis', reemis: [r.reemis, line].filter(Boolean).join('\n') });
+    const line = fr(today()) + ' : prévu le ' + fr(r.prevu || r.date) + ', non réalisé' + (why ? ' (' + why + ')' : '') + ' – reporté au ' + fr(d) + (b !== (r.bt || '') ? ' sous le n° ' + b + ' (ancien n° ' + (r.bt || '–') + ')' : '');
+    n = Object.assign({}, r, { prevu: d, bt: b, etatBon: 'Reporté', reemis: [r.reemis, line].filter(Boolean).join('\n') });
   }
   $('#d2ok').disabled = true;
-  try { await put(n, r); $('#dlg2').close(); toast(d2.kind === 'reem' ? 'Bon réémis pour le ' + fr(d) : r.type === 'bon' ? 'Panne soldée' : 'Clôturé'); }
+  try { await put(n, r); $('#dlg2').close(); toast(d2.kind === 'reem' ? 'Bon reporté au ' + fr(d) : r.type === 'bon' ? 'Panne soldée' : 'Clôturé'); }
   catch (x) { err('Pas enregistré : ' + errMsg(x)); }
   finally { $('#d2ok').disabled = false; }
 });
@@ -624,16 +624,16 @@ function renderInterv() {
   const base = all().filter(r => IVT.includes(r.type)), open = base.filter(isOpen);
   const B = open.filter(r => r.type === 'bon'), late = r => r.type === 'bon' && (r.prevu || r.date) < t;
   const done = base.filter(r => !isOpen(r) && closedOn(r) >= addD(t, -14)).sort((a, b) => closedOn(b).localeCompare(closedOn(a)));
-  const K = [['Pannes ouvertes', B.length, B.length ? 'warn' : '', 'bon émis, réémis ou en cours'], ['Pannes en retard', B.filter(late).length, B.some(late) ? 'hot' : '', 'date prévue dépassée'],
-    ['Bons réémis', B.filter(r => nReem(r)).length, '', 'au moins une fois'], ['Préventifs non faits', open.filter(r => r.type === 'prev').length, ''],
+  const K = [['Pannes ouvertes', B.length, B.length ? 'warn' : '', 'bon en cours ou reporté'], ['Pannes en retard', B.filter(late).length, B.some(late) ? 'hot' : '', 'date prévue dépassée'],
+    ['Bons reportés', B.filter(r => nReem(r)).length, '', 'au moins une fois'], ['Préventifs non faits', open.filter(r => r.type === 'prev').length, ''],
     ['Pannes soldées', done.filter(r => r.type === 'bon' && closedOn(r) >= addD(t, -7)).length, '', 'ces 7 derniers jours']];
   $('#iv_k').innerHTML = K.map(([l, v, c, sub]) => `<div class="kpi ${c}"><b>${v}</b><span>${esc(l)}${sub ? ' · ' + esc(sub) : ''}</span></div>`).join('');
   const keep = r => (!f.t || r.type === f.t) && (!f.m || r.machine === f.m);
   const list = open.filter(keep).sort(byDate);
   const who = r => esc(trunc(r[T[r.type].resp] || r.intervenant, 60));
   const obj = r => esc(trunc(r.type === 'bon' ? r.description : subj(r), 140)) || '—';
-  const typ = r => tag(r.type) + (r.bt ? ' <b>' + esc(r.bt) + '</b>' : '');
-  $('#iv tbody').innerHTML = list.length ? list.map(r => `<tr><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${fr(r.date)}${r.prevu ? `<br><span class="small${late(r) ? ' late' : ' mut'}">prévu ${fr(r.prevu)}</span>` : ''}</td><td class="n">${daysBetween(r.date, t)}</td><td>${who(r)}</td><td>${stat(r)}${late(r) ? '<br><span class="st o">en retard</span>' : ''}${nReem(r) ? `<br><span class="small mut">réémis ${nReem(r)}×</span>` : ''}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')
+  const typ = r => tag(r.type) + (r.bt ? ' <b>' + esc(r.bt) + '</b>' : '') + (r.typeInt ? '<br><span class="small mut">' + esc(r.typeInt) + '</span>' : '');
+  $('#iv tbody').innerHTML = list.length ? list.map(r => `<tr><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${fr(r.date)}${r.prevu ? `<br><span class="small${late(r) ? ' late' : ' mut'}">prévu ${fr(r.prevu)}</span>` : ''}</td><td class="n">${daysBetween(r.date, t)}</td><td>${who(r)}</td><td>${stat(r)}${late(r) ? '<br><span class="st o">en retard</span>' : ''}${nReem(r) ? `<br><span class="small mut">reporté ${nReem(r)}×</span>` : ''}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')
     : `<tr><td colspan="8" class="mut">${open.length ? 'Rien pour ces filtres.' : 'Aucune intervention en cours.'}</td></tr>`;
   const dl = done.filter(keep).slice(0, 60);
   $('#ivs tbody').innerHTML = dl.length ? dl.map(r => `<tr><td>${fr(closedOn(r))}</td><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}</td><td>${esc(trunc(r[CLOSEF[r.type]] || r.instructionTxt, 140))}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${who(r)}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')
