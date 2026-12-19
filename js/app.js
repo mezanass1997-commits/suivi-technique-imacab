@@ -1033,7 +1033,6 @@ $('#duf').addEventListener('submit', async e => {
 /* ----- import des fichiers Excel du système (interventions, défauts par machine) ----- */
 let sysPending = null;
 const agentOf = m => (BASE.find(b => b.m === m) || {}).a || '';
-const sysSig = r => JSON.stringify(Object.keys(r).filter(k => !['updatedAt', 'updatedBy', 'createdAt', 'by', 'statut', 'taux'].includes(k)).sort().map(k => [k, r[k] ?? '']));
 $('#sys_in').addEventListener('change', async e => {
   const files = [...e.target.files].slice(0, 10), out = $('#sys_msg'), prev = $('#sys_prev'); e.target.value = '';
   out.className = 'msg'; out.textContent = 'Lecture des fichiers…'; prev.innerHTML = ''; $('#sys_go').hidden = true; sysPending = null;
@@ -1064,25 +1063,26 @@ $('#sys_go').addEventListener('click', async e => {
   const list = sysPending, out = $('#sys_msg'), btn = e.currentTarget; if (!list) return;
   btn.disabled = true; out.className = 'msg'; out.textContent = 'Lecture des saisies déjà enregistrées…';
   try {
-    /* entries already saved: read the month documents concerned, also those not on screen */
+    /* entries already saved: those on screen, and the month documents concerned (also those not on screen) */
     const ex = new Map();
-    if (LOCAL()) recs.forEach((r, id) => ex.set(id, r));
-    else {
+    recs.forEach((r, id) => { if (canWrite(r.machine)) ex.set(id, r); });
+    if (!LOCAL()) {
       const pairs = [...new Set(list.map(r => r.machine + '|' + r.date.slice(0, 7)))];
       for (let i = 0; i < pairs.length; i += 20) await Promise.all(pairs.slice(i, i + 20).map(async k => {
         const [m, ym] = k.split('|'), d = await FB.getDoc(monthRef(m, ym));
         Object.entries(d.exists() ? d.data().r || {} : {}).forEach(([id, x]) => { const s = ID_RE.test(id) && safeRec(x); if (s) ex.set(id, normalize(Object.assign(s, { id, machine: m }))); });
       }));
     }
-    let add = 0, upd = 0, same = 0; const put_ = [];
-    list.forEach(r => {
-      const old = ex.get(r.id), n = normalize(sysMerge(Object.assign({}, r), old ? Object.assign({}, old) : null));
-      if (old && sysSig(n) === sysSig(old)) { same++; return; }
-      if (old) { upd++; n.createdAt = old.createdAt || iso(); n.by = old.by || ''; } else { add++; n.createdAt = iso(); n.by = ME ? ME.nom : ''; }
-      n.updatedAt = iso(); put_.push(n);
-    });
-    for (let i = 0; i < put_.length; i += 200) { out.textContent = 'Importation… ' + Math.min(i + 200, put_.length) + '/' + put_.length; await putMany(put_.slice(i, i + 200)); }
-    out.textContent = `Import terminé : ${add} nouvelle(s) saisie(s), ${upd} mise(s) à jour, ${same} déjà à jour.`;
+    /* keep the old entries and update them; a duplicate (same N° BT on the same machine, same day of défauts) is merged into the oldest and taken away */
+    const P = sysPlan(list.map(r => Object.assign({}, r)), [...ex.values()].map(r => Object.assign({}, r))), now = iso(), who = ME ? ME.nom : '';
+    P.put.forEach(n => { const o = ex.get(n.id); n.createdAt = (o && o.createdAt) || n.createdAt || now; n.by = (o && o.by) || n.by || who; n.updatedAt = now; n.updatedBy = who; });
+    if (LOCAL()) { P.del.forEach(d => recs.delete(d.id)); P.put.forEach(n => recs.set(n.id, n)); lsSave(); renderData(); }
+    else {
+      const ops = [...P.put.map(n => b => b.set(monthRef(n.machine, n.date), { r: { [n.id]: cleanRec(n) } }, { mergeFields: [new FB.FieldPath('r', n.id)] })),
+        ...P.del.map(d => b => { b.update(monthRef(d.machine, d.date), new FB.FieldPath('r', d.id), FB.deleteField()); if (d.photo && d.photo.startsWith('F:')) b.delete(FB.doc(fb.db, 'photos', d.photo.slice(2))); })];
+      for (let i = 0; i < ops.length; i += 200) { out.textContent = 'Importation… ' + Math.min(i + 200, ops.length) + '/' + ops.length; const b = FB.writeBatch(fb.db); ops.slice(i, i + 200).forEach(f => f(b)); await commit(b); }
+    }
+    out.textContent = `Import terminé : ${P.add} nouvelle(s) saisie(s), ${P.upd} mise(s) à jour, ${P.same} déjà à jour, ${P.dup} doublon(s) supprimé(s).`;
     sysPending = null; btn.hidden = true;
   } catch (err) { out.className = 'msg bad'; out.textContent = 'Import interrompu : ' + errMsg(err) + ' (tu peux relancer, rien ne sera doublé).'; }
   btn.disabled = false;

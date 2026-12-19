@@ -392,7 +392,7 @@ input.ro{background:var(--so);color:var(--mu)}
       <div id="sys_prev" class="bsum"></div>
       <div class="acts"><button type="button" class="pri" id="sys_go" hidden>Importer</button></div>
       <p class="msg" id="sys_msg" role="status"></p>
-      <p class="mut small">Chaque ligne va sur sa machine, donc chez l'agent technique de cette machine. Les machines qui ne sont pas dans la base sont ignorées. Importer à nouveau un fichier met à jour les saisies déjà importées (même N° de bon, même machine et même jour) sans les doubler, et garde ce qui a été ajouté dans l'application (photo, nature, report, détail des bobines).</p>
+      <p class="mut small">Chaque ligne va sur sa machine, donc chez l'agent technique de cette machine. Les machines qui ne sont pas dans la base sont ignorées. Ce qui est déjà dans l'application est gardé et mis à jour, jamais doublé : un bon avec le même N° sur la même machine, ou le même jour de défauts d'une machine, est la même saisie. Ce qui a été ajouté dans l'application (photo, nature, report, date prévue, détail des bobines) reste. Si une saisie est en double, la plus ancienne est gardée et l'autre est supprimée.</p>
     </div>
     <div class="panel stackv">
       <h2>Données et sauvegarde</h2>

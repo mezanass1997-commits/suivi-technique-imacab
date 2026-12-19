@@ -47,7 +47,7 @@ Dans l'ancienne version, **Paramètres** > **Télécharger une sauvegarde (.json
 - « Intervention - intervenant » : une panne par **Numéro** (les lignes d'un même numéro, une par intervenant, sont regroupées). Date de création = Date Demande ; Type Int. (CURATIF, AMELIOR, ADAP_TR_NF, PREV_PLAN, PREV_N_PLA, CONSO, COURBE) ; PANNE = description ; TRAVAUX = action ; intervenants = Nom Agent Maint. ; Date réception remplie = bon soldé à cette date ; ANNULE = annulé.
 - « Indicateur défauts par machine » : un jour de défauts par ligne (Total, Nbr Bobine, types de défauts en lignes de détail à compléter).
 - Chaque saisie va sur sa machine, donc chez l'agent de cette machine ; les machines hors base (ou hors du compte d'un agent) sont ignorées.
-- Réimporter met à jour sans doubler (même numéro, ou même machine et même jour) et garde ce qui a été ajouté dans l'application.
+- Ce qui est déjà dans l'application est gardé et mis à jour, jamais doublé : un bon avec le même N° sur la même machine (saisi à la main ou importé), ou le même jour de défauts d'une machine, est la même saisie. Ce qui a été ajouté dans l'application reste. Les doublons trouvés sont fusionnés dans la saisie la plus ancienne et supprimés.
 - Le fichier est lu dans le navigateur par un petit lecteur qui ne prend que les valeurs (aucune formule ni macro). Il n'est envoyé nulle part.
 
 ## 5. Mot de passe oublié

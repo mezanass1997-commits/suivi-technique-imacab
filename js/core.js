@@ -737,6 +737,45 @@ function sysMerge(imp, ex) {
   return n;
 }
 
+/* duplicates: same N° BT on the same machine (pannes), same machine and day (défauts) */
+const btKey = s => String(s ?? '').toUpperCase().replace(/\s+/g, '');
+const dupKey = r => r.type === 'bon' && btKey(r.bt) ? 'b|' + machKey(r.machine) + '|' + btKey(r.bt) : r.type === 'defm' ? 'd|' + machKey(r.machine) + '|' + r.date : '';
+const isSys = id => /^g[md]/.test(id);
+/* the oldest entry is kept (an entry typed in the application before the one of the system) */
+const oldest = a => [...a].sort((x, y) => String(x.createdAt || '9').localeCompare(String(y.createdAt || '9')) || isSys(x.id) - isSys(y.id) || x.id.localeCompare(y.id))[0];
+const blank = v => v === undefined || v === null || v === '';
+/* fields missing in the kept entry are taken from its duplicates; for défauts, the completed detail lines of all of them */
+function fillFrom(keep, others) {
+  const n = Object.assign({}, keep);
+  others.forEach(o => Object.keys(o).forEach(k => { if (blank(n[k]) && !blank(o[k])) n[k] = o[k]; }));
+  if (keep.type === 'defm') { const L = [keep, ...others].flatMap(o => defLines(o.details)), done = L.filter(l => l.a || l.b || l.m || l.o); if (done.length) n.details = JSON.stringify((done.length >= defLines(keep.details).length ? done : defLines(keep.details)).slice(0, 200)); }
+  return n;
+}
+const sigOf = r => JSON.stringify(Object.keys(r).filter(k => !['updatedAt', 'updatedBy', 'createdAt', 'by', 'statut', 'taux', 'id'].includes(k) && !blank(r[k])).sort().map(k => [k, r[k]]));
+/* what an import changes: imports = entries read in the files (machine already matched), existing = entries already saved.
+   put: entries to write; del: entries to take away ({ id, machine, date }) */
+function sysPlan(imports, existing) {
+  const byId = new Map(existing.map(r => [r.id, r])), byKey = new Map(), used = new Set(), put = [], del = [];
+  existing.forEach(r => { const k = dupKey(r); if (k) byKey.set(k, [...(byKey.get(k) || []), r]); });
+  let add = 0, upd = 0, same = 0, dup = 0;
+  const drop = (o, keep) => { del.push({ id: o.id, machine: o.machine, date: o.date, photo: o.photo && o.photo !== keep.photo ? o.photo : '' }); dup++; };
+  for (const imp of imports) {
+    const k = dupKey(imp), cand = [...new Map([...(byId.has(imp.id) ? [byId.get(imp.id)] : []), ...(k ? byKey.get(k) || [] : [])].filter(r => !used.has(r.id)).map(r => [r.id, r])).values()];
+    if (!cand.length) { put.push(normalize(Object.assign({}, imp))); add++; continue; }
+    cand.forEach(r => used.add(r.id));
+    const keep = oldest(cand), others = cand.filter(r => r !== keep), base = fillFrom(keep, others);
+    const n = normalize(sysMerge(Object.assign({}, imp, { id: keep.id }), base));
+    others.forEach(o => drop(o, n));
+    if (n.date.slice(0, 7) !== keep.date.slice(0, 7)) del.push({ id: keep.id, machine: keep.machine, date: keep.date, photo: '' });
+    if (!others.length && sigOf(n) === sigOf(keep)) same++; else { put.push(n); upd++; }
+  }
+  /* other duplicates already saved: same panne twice, or the same day of défauts typed twice with the same figures */
+  const groups = new Map();
+  existing.filter(r => !used.has(r.id) && dupKey(r)).forEach(r => { const k = dupKey(r) + (r.type === 'defm' ? '|' + (r.poste || '') + '|' + num(r.nbBobines) + '|' + num(r.nbDefauts) : ''); groups.set(k, [...(groups.get(k) || []), r]); });
+  groups.forEach(g => { if (g.length < 2) return; const keep = oldest(g), others = g.filter(r => r !== keep), n = normalize(fillFrom(keep, others)); others.forEach(o => drop(o, n)); if (sigOf(n) !== sigOf(keep)) put.push(n); });
+  return { put, del, add, upd, same, dup };
+}
+
 /* machine base pasted from Excel (columns Zone, Agent technique, Machine). Rows with no agent (N/A) are skipped. */
 function parseBase(text) {
   const rows = [], skipped = [], dup = [], bad = [], seen = new Map();
@@ -757,4 +796,4 @@ function parseBase(text) {
   return { rows, skipped: skipped.filter(m => !seen.has(m)), dup, bad };
 }
 
-if (typeof module !== 'undefined') module.exports = { readXlsx, sysParse, sysInterventions, sysDefauts, sysMerge, machineMatcher, xlDate, defLines, defTypes, tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
+if (typeof module !== 'undefined') module.exports = { sysPlan, dupKey, readXlsx, sysParse, sysInterventions, sysDefauts, sysMerge, machineMatcher, xlDate, defLines, defTypes, tauxOf, tauxTxt, TYPES_INT, ETATS_BON, safeRec, isType, fromPanne, NATURES, parseBase, ALIAS, normPlan, bonsOf, normalize, prevDone, prevEtat, nReem, etatOf, dueOf, shown, allFields, prevPlan, DEF_PLAN, zipNoDirs, T, TORDER, DEF_MACHINES, stats, periodOf, weeksOf, buildDeck, buildXlsx, sampleRecords, monday, today, addD, isoWeek, deckPlan };
