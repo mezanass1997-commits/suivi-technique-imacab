@@ -499,7 +499,6 @@ $('#f').addEventListener('submit', async e => {
   const v = readForm(), miss = allFields(ui.type).filter(f => f.req && shown(f, v) && !v[f.k]);
   document.querySelectorAll('#fields [aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
   if (v.date && (v.date > today() || v.date < Y0 + '-01-01')) miss.push({ k: 'date', l: 'Date (pas dans le futur)' });
-  if (v.dateReception && (v.dateReception > today() || v.dateReception < v.date)) miss.push({ k: 'dateReception', l: 'Date de réception / fin de travaux (entre la date de création et aujourd’hui)' });
   if (v.dateSolde && (v.dateSolde > today() || v.dateSolde < v.date)) miss.push({ k: 'dateSolde', l: 'Soldé le (entre la date du bon et aujourd’hui)' });
   if (miss.length) {
     miss.forEach(f => document.getElementById('f_' + f.k)?.setAttribute('aria-invalid', 'true'));
@@ -584,8 +583,7 @@ function openClose(r) {
   const bon = r.type === 'bon';
   openD2('close', r, bon ? ('Solder le bon ' + (r.bt || '')).trim() : 'Clôturer : ' + T[r.type].label, r.machine + ' · ' + fr(r.date) + ' · ' + trunc(subj(r), 140),
     `<div class="full"><label for="d2_a">${esc(f.l)}</label><textarea id="d2_a" rows="4" placeholder="Ce qui a été fait">${esc(r[k] || '')}</textarea></div>`
-    + (bon ? `<div><label for="d2_rc">Date de réception (fin de travaux) <b class="rq">*</b></label><input type="date" id="d2_rc" value="${esc(r.dateReception || today())}" min="${esc(r.date)}" max="${today()}"></div>`
-      + `<div><label for="d2_d">Soldé le <b class="rq">*</b></label><input type="date" id="d2_d" value="${today()}" min="${esc(r.date)}" max="${today()}"></div>` : ''));
+    + (bon ? `<div><label for="d2_d">Soldé le <b class="rq">*</b></label><input type="date" id="d2_d" value="${today()}" min="${esc(r.date)}" max="${today()}"></div>` : ''));
   d2.k = k;
 }
 function openReem(r) {
@@ -602,10 +600,8 @@ $('#d2f').addEventListener('submit', async e => {
   let n;
   if (d2.kind === 'close') {
     const a = $('#d2_a').value.trim();
-    const rc = $('#d2_rc') ? $('#d2_rc').value : '';
-    if (r.type === 'bon' && (!rc || rc > today() || rc < r.date)) return err('Choisis la date de réception / fin de travaux (entre le ' + fr(r.date) + " et aujourd'hui).");
     if (r.type === 'bon' && (!d || d > today() || d < r.date)) return err('Choisis la date du solde (entre le ' + fr(r.date) + " et aujourd'hui).");
-    n = Object.assign({}, r, { [d2.k]: a }, r.type === 'bon' ? { etatBon: 'Soldé', dateSolde: d, dateReception: rc } : { statut: 'Clôturé' });
+    n = Object.assign({}, r, { [d2.k]: a }, r.type === 'bon' ? { etatBon: 'Soldé', dateSolde: d } : { statut: 'Clôturé' });
   } else {
     const why = $('#d2_r').value.trim(), b = $('#d2_b').value.trim() || r.bt || '';
     if (!d || d < r.date) return err('Choisis la nouvelle date prévue.');
@@ -637,7 +633,7 @@ function renderInterv() {
   const who = r => esc(trunc(r[T[r.type].resp] || r.intervenant, 60));
   const obj = r => esc(trunc(r.type === 'bon' ? r.description : subj(r), 140)) || '—';
   const typ = r => tag(r.type) + (r.bt ? ' <b>' + esc(r.bt) + '</b>' : '') + (r.typeInt ? '<br><span class="small mut">' + esc(r.typeInt) + '</span>' : '');
-  $('#iv tbody').innerHTML = list.length ? list.map(r => `<tr><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${fr(r.date)}${r.dateReception ? `<br><span class="small mut">fin travaux ${fr(r.dateReception)}</span>` : ''}${r.prevu ? `<br><span class="small${late(r) ? ' late' : ' mut'}">prévu ${fr(r.prevu)}</span>` : ''}</td><td class="n">${daysBetween(r.date, t)}</td><td>${who(r)}</td><td>${stat(r)}${late(r) ? '<br><span class="st o">en retard</span>' : ''}${nReem(r) ? `<br><span class="small mut">reporté ${nReem(r)}×</span>` : ''}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')
+  $('#iv tbody').innerHTML = list.length ? list.map(r => `<tr><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${fr(r.date)}${r.prevu ? `<br><span class="small${late(r) ? ' late' : ' mut'}">prévu ${fr(r.prevu)}</span>` : ''}</td><td class="n">${daysBetween(r.date, t)}</td><td>${who(r)}</td><td>${stat(r)}${late(r) ? '<br><span class="st o">en retard</span>' : ''}${nReem(r) ? `<br><span class="small mut">reporté ${nReem(r)}×</span>` : ''}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')
     : `<tr><td colspan="8" class="mut">${open.length ? 'Rien pour ces filtres.' : 'Aucune intervention en cours.'}</td></tr>`;
   const dl = done.filter(keep).slice(0, 60);
   $('#ivs tbody').innerHTML = dl.length ? dl.map(r => `<tr><td>${fr(closedOn(r))}</td><td>${typ(r)}</td><td>${esc(r.machine)}</td><td>${obj(r)}</td><td>${esc(trunc(r[CLOSEF[r.type]] || r.instructionTxt, 140))}${thumb(r) ? '<div>' + thumb(r) + '</div>' : ''}</td><td>${who(r)}</td><td class="ra"><div class="rb">${rowBtns(r, 1)}</div></td></tr>`).join('')

@@ -106,8 +106,7 @@ const T = {
     { k: 'etatBon', l: 'État du bon', t: 'select', o: ETATS_BON, req: 1 },
     { k: 'prevu', l: 'Prévu pour le', t: 'date' },
     { k: 'action', l: 'Action réalisée', t: 'area' },
-    { k: 'dateReception', l: 'Date de réception (fin de travaux)', t: 'date' },
-    { k: 'dateSolde', l: 'Soldé le', t: 'date', when: ['etatBon', 'Soldé'] },
+    { k: 'dateSolde', l: 'Soldé le', t: 'date', req: 1, when: ['etatBon', 'Soldé'] },
     { k: 'intervenant', l: 'Intervenant(s)', t: 'people' },
     { k: 'reemis', l: 'Historique des reports', t: 'area', ph: 'Rempli par le bouton « Reporter » (onglet Interventions)' },
     { k: 'photo', l: 'Photo', t: 'photo' }] }
@@ -434,9 +433,9 @@ function buildDeck(PptxGenJS, c) {
     const ref = per.b < today() ? per.b : today();
     const late = r => isOpen(r) && (r.prevu || r.date) < ref;
     paged('Suivi des pannes : ' + plural(BN.length, 'bon') + ', ' + plural(sol, 'soldé') + ', ' + fmtN(bOuv) + ' encore ouvert' + (bOuv > 1 ? 's' : '') + (rem ? ', ' + plural(rem, 'reporté') : ''), 'Pannes',
-      ['N° BT', 'Créé le', 'Réception (fin travaux)', 'Machine', 'Type', 'Description de la panne', 'Reports', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
-      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), fr(r.dateReception), r.machine, r.typeInt || '', trunc([r.nature, r.description].filter(Boolean).join(' – '), 90), nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
-        { text: (r.etatBon || 'En cours') + (r.etatBon === 'Soldé' && r.dateSolde ? ' ' + fr(r.dateSolde).slice(0, 5) : ''), o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 55)]),
+      ['N° BT', 'Créé le', 'Soldé le', 'Machine', 'Type', 'Description de la panne', 'Reports', 'Prévu le', 'Intervenant', 'État', 'Action réalisée'],
+      [...BN].sort((a, b) => (isOpen(b) - isOpen(a)) || byDate(a, b)).map(r => [r.bt || '', fr(r.date), r.etatBon === 'Soldé' ? fr(r.dateSolde) : '', r.machine, r.typeInt || '', trunc([r.nature, r.description].filter(Boolean).join(' – '), 90), nReem(r) ? nReem(r) + ' fois' : '', { text: fr(r.prevu), o: late(r) ? { color: BR, bold: true } : {} }, trunc(r.intervenant, 40),
+        { text: r.etatBon || 'En cours', o: isOpen(r) ? { color: BR, bold: true } : { color: GR } }, trunc(r.action, 55)]),
       [0.9, 0.95, 0.95, 1.05, 0.93, 2.2, 0.7, 0.95, 0.95, 0.85, 1.7]);
   }
 
@@ -583,7 +582,7 @@ function sampleRecords(endDate, machines, plan, silane) {
     const etat = y < 0.55 ? 'Soldé' : re ? 'Reporté' : 'En cours';
     const r = { machine: pick(lines), bt: 'BT-' + (5200 + i), typeInt: y < 0.6 ? 'Curative' : pick(TYPES_INT), nature: pick(NATURES.slice(0, 5)), priorite: pick(T.bon.f.find(f => f.k === 'priorite').o), description: pick(travaux), etatBon: etat, prevu: prevu > endDate ? endDate : prevu,
       reemis: re ? fr(date) + ' : non réalisé (machine non disponible) – reporté au ' + fr(prevu) : '', intervenant: pick(['Équipe méca', 'Équipe élec']) };
-    if (etat === 'Soldé') { r.dateSolde = r.prevu; r.dateReception = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
+    if (etat === 'Soldé') { r.dateSolde = r.prevu; r.action = 'Travaux réalisés, machine testée'; }
     mk('bon', date, r); normalize(out[out.length - 1]);
   }
   return out;
